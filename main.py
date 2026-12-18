@@ -1,0 +1,431 @@
+#!/usr/bin/env python3
+"""Gellert – pattogós tankcsata  Indítás: python3 main.py"""
+import json
+import math
+import random
+import sys
+from pathlib import Path
+
+import pygame
+
+from art import CREAM, GOLD, INK, PLAYER, Art, color_of
+from audio import Audio
+from levels import H, W, get_level
+from ui import BAR, SIZE, UI
+from world import TAU, T, Command, World
+
+SAVE = Path(__file__).with_name("mentes.json")
+ICON = Path(__file__).with_name("icon.png")
+DT = 1 / 60
+WIN_DELAY = 3.0             # ennyi másodperc múlva jelenik meg a „Pálya teljesítve” felirat
+DUST = (196, 164, 126)      # a felvert por színe
+SPRAY = (170, 216, 232)     # a felfröccsenő víz színe
+
+
+class Game(UI):
+    def __init__(self):
+        pygame.init()
+        try:                        # az ablak és a Dock ikonja
+            pygame.display.set_icon(pygame.image.load(ICON))
+        except (OSError, pygame.error):
+            pass
+        self.screen = pygame.display.set_mode(SIZE, pygame.SCALED | pygame.RESIZABLE)
+        pygame.display.set_caption("Gellert")
+        self.clock, self.art, self.audio = pygame.time.Clock(), Art(), Audio()
+        self.pads = {}
+        self.save = dict(best=0, unlocked=1)
+        try:
+            data = json.loads(SAVE.read_text())
+            self.save = dict(best=int(data["best"]), unlocked=max(1, int(data["unlocked"])))
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+        self.cursor = self.start = 0
+        self.view = pygame.Surface((W * T, H * T))
+        self.guide, self.p2_aim, self.p2_mouse = True, 0.0, False
+        self.parts, self.texts, self.smoke, self.dust, self.shake, self.t = [], [], [], [], 0, 0.0
+        self.fire_edge = self.bomb_edge = self.hold = False
+        self.players, self.score, self.record = 1, [0, 0], False
+        self.init_ui()
+        self.to_menu()
+
+    # ---- bemutató a menü mögött -----------------------------------------------
+    def to_menu(self):
+        self.state = "menu"
+        self.start = min(self.start, self.save["unlocked"] - 1)
+        self.new_demo()
+
+    def new_demo(self):
+        self.world = World(get_level(random.randint(1, 30)), 2)
+        self.parts, self.texts, self.smoke, self.dust = [], [], [], []
+        self.art.clear_tracks()
+        self.goals, self.demo_end = [None, None], 1.5
+
+    def demo_commands(self):
+        """Egyszerű robotpilóta a két bemutató tanknak."""
+        out = []
+        for p in self.world.players:
+            goal = self.goals[p.slot]
+            move = self.world.steer(p, *goal) if goal else (0, 0)
+            if move == (0, 0) or random.random() < .004:
+                self.goals[p.slot] = (random.uniform(1.5, W - 1.5) * T, random.uniform(1.5, H - 1.5) * T)
+            foes = [e for e in self.world.enemies if e.alive]
+            aim = p.aim
+            if foes:
+                e = min(foes, key=lambda e: math.hypot(e.x - p.x, e.y - p.y))
+                aim += max(-.07, min(.07, (math.atan2(e.y - p.y, e.x - p.x) - aim + math.pi) % TAU - math.pi))
+            hit = self.world.trace(p.x, p.y, aim, p.spec.bounces)[1] if random.random() < .06 else None
+            out.append(Command(*move, aim, hit is not None and hit.team == 1))
+        return out
+
+    # ---- játékmenet -------------------------------------------------------
+    def new_run(self, players):
+        self.players, self.index, self.lives = players, self.start, 3
+        self.score, self.kills, self.shown = [0, 0], [0, 0], [0.0, 0.0]
+        self.record = False
+        self.load()
+
+    def load(self, survivors=None):
+        self.level = get_level(self.index)
+        self.world = World(self.level, self.players, survivors)
+        self.parts, self.texts, self.smoke, self.dust = [], [], [], []
+        self.art.clear_tracks()
+        self.p2_aim = 0.0
+        self.state, self.timer, self.opened = "intro", 2.4, self.t
+
+    def finish(self):
+        for i in (0, 1):
+            self.score[i] += self.world.scores[i]
+            self.kills[i] += self.world.kills[i]
+        won = self.world.status == "won"
+        self.bonus = False
+        if won:
+            self.index += 1
+            self.bonus = self.index % 5 == 0
+            self.lives += self.bonus
+            self.save["unlocked"] = max(self.save["unlocked"], self.index + 1)
+        else:
+            self.lives -= 1
+        if sum(self.score) > self.save["best"]:
+            self.save["best"], self.record = sum(self.score), True
+        try:
+            SAVE.write_text(json.dumps(self.save))
+        except OSError:
+            pass
+        self.audio.play("win" if won else "lose")
+        self.state, self.timer = ("won" if won else "lost" if self.lives else "over"), 2.0
+        self.opened = self.t
+        if won:                     # a felirat késve jelenik meg, utána ugyanannyi ideig látszik
+            self.timer += WIN_DELAY
+            self.opened += WIN_DELAY
+
+    def commands(self):
+        k, mouse = pygame.key.get_pressed(), pygame.mouse.get_pressed()
+        mx, my = pygame.mouse.get_pos()
+        me = self.world.players[0]
+        self.hold = self.hold and mouse[0]
+        c1 = Command(k[pygame.K_d] - k[pygame.K_a], k[pygame.K_s] - k[pygame.K_w],
+                     math.atan2(my - BAR - me.y, mx - me.x),
+                     (mouse[0] and not self.hold) or k[pygame.K_SPACE] or self.fire_edge, self.bomb_edge or k[pygame.K_e])
+        self.fire_edge = self.bomb_edge = False
+        if mouse[2] and me.alive and not (c1.mx or c1.my):     # jobb gomb: a kurzor felé hajt
+            c1.mx, c1.my = self.world.steer(me, mx, my - BAR)
+        self.p2_aim += (k[pygame.K_PERIOD] - k[pygame.K_COMMA]) * 2.8 * DT
+        c2 = Command(k[pygame.K_RIGHT] - k[pygame.K_LEFT], k[pygame.K_DOWN] - k[pygame.K_UP],
+                     self.p2_aim, k[pygame.K_RETURN], k[pygame.K_RSHIFT])
+        # kontroller: egy játékosnál az 1., kettőnél a 2. tankot irányítja
+        for pad in list(self.pads.values())[:1]:
+            ax = lambda i: pad.get_axis(i) if i < pad.get_numaxes() and abs(pad.get_axis(i)) > .2 else 0
+            bt = lambda i: i < pad.get_numbuttons() and pad.get_button(i)
+            c = c2 if self.players == 2 else c1
+            if ax(0) or ax(1):
+                c.mx, c.my = ax(0), ax(1)
+            if ax(2) or ax(3):
+                c.aim = self.p2_aim = math.atan2(ax(3), ax(2))
+            c.fire = c.fire or bt(10) or bt(0)
+            c.bomb = c.bomb or bt(9) or bt(1)
+        return [c1, c2]
+
+    def consume_events(self):
+        for s in self.world.shells:         # füstcsík a lövések mögött
+            if int(s.age * 32) != int((s.age - DT) * 32):
+                v = math.hypot(s.vx, s.vy)
+                self.puff(s.x - s.vx / v * 9, s.y - s.vy / v * 9, 1, 7, .75, 5,
+                          (236, 206, 150) if s.charged else (206, 200, 196))
+        for name, x, y, data in self.world.events:
+            if self.state != "menu":
+                self.audio.play(name)
+            if name == "fire":
+                self.puff(x, y, 6, 10, .6, 40)
+            elif name in ("boom", "death"):
+                self.puff(x, y, 22, 24, 1.5, 75, (120, 110, 110))
+            elif name == "fizzle":
+                self.puff(x, y, 4, 9, .6, 30)
+            if name in ("fizzle", "bounce") and data:       # data: az eltalált falcsempe
+                self.art.mark_hit(x, y, data, name == "fizzle")
+            elif name in ("boom", "death"):
+                self.art.mark_blast(x, y, self.world.grid, name == "boom")
+            elif name == "crate":
+                self.art.mark_crate(x, y)
+            if name == "death":
+                self.burst(x, y, color_of(data), 34, 210)
+                self.burst(x, y, GOLD, 14, 120)
+                self.shake = max(self.shake, 9)
+            elif name == "boom":
+                self.burst(x, y, (255, 150, 80), 50, 260)
+                self.parts.append([x, y, 0, 0, .35, .35, None])
+                self.shake = max(self.shake, 12)
+            elif name == "score":
+                pts, charged = data
+                self.texts.append([x, y, 1.2, f"Gellert! +{pts}" if charged else f"+{pts}",
+                                   GOLD if charged else CREAM])
+            else:
+                col, n = {"fire": (CREAM, 5), "bounce": (GOLD, 8), "shield": (CREAM, 12), "fizzle": (CREAM, 6),
+                          "crate": ((120, 200, 110), 20), "hit": (GOLD, 16)}.get(name, (CREAM, 0))
+                self.burst(x, y, col, n, 110)
+        self.world.events.clear()
+
+    def kick_dust(self):
+        """Por a haladó tankok mögött: gyorsabb tank sűrűbben veri fel."""
+        for t in self.world.tanks:
+            v = math.hypot(t.vx, t.vy)
+            if self.world.wet(t):       # a vízben por helyett fröccsenés
+                if v > 8 and random.random() < .3:
+                    a = random.uniform(0, math.tau)
+                    c, s = math.cos(a), math.sin(a)
+                    self.dust.append([t.x + c * t.radius, t.y + s * t.radius, c * 26, s * 26,
+                                      0.0, random.uniform(.4, .8), random.uniform(4, 7), SPRAY])
+                continue
+            if v < 20 or random.random() > v * DT / 7:
+                continue
+            ux, uy, side = t.vx / v, t.vy / v, random.choice((-1, 1)) * random.uniform(6, 13)
+            back = t.radius * .9
+            self.dust.append([t.x - ux * back - uy * side, t.y - uy * back + ux * side,
+                              -ux * v * .2 + random.uniform(-12, 12), -uy * v * .2 + random.uniform(-12, 12),
+                              0.0, random.uniform(.5, .9), random.uniform(6, 9), DUST])
+
+    def puff(self, x, y, n, size, life, speed, col=(206, 200, 196)):
+        for _ in range(n):
+            a, v = random.uniform(0, math.tau), random.uniform(.1, 1) * speed
+            self.smoke.append([x, y, math.cos(a) * v, math.sin(a) * v, 0.0, life * random.uniform(.7, 1.2),
+                               size * random.uniform(.8, 1.2), col])
+
+    def burst(self, x, y, col, n, speed):
+        for _ in range(n):
+            a, v, life = random.uniform(0, math.tau), random.uniform(.2, 1) * speed, random.uniform(.25, .7)
+            self.parts.append([x, y, math.cos(a) * v, math.sin(a) * v, life, life, col])
+
+    def update(self):
+        self.t += DT
+        self.animate_ui(DT)
+        self.shake = max(0, self.shake - 30 * DT)
+        for p in self.parts:
+            p[0] += p[2] * DT
+            p[1] += p[3] * DT
+            p[2] *= .95
+            p[3] *= .95
+            p[4] -= DT
+        self.parts = [p for p in self.parts if p[4] > 0]
+        for p in self.smoke + self.dust:
+            p[0] += p[2] * DT
+            p[1] += p[3] * DT
+            p[2] *= .97
+            p[3] *= .97
+            p[4] += DT
+        self.smoke = [p for p in self.smoke if p[4] < p[5]]
+        self.dust = [p for p in self.dust if p[4] < p[5]]
+        for t in self.texts:
+            t[1] -= 28 * DT
+            t[2] -= DT
+        self.texts = [t for t in self.texts if t[2] > 0]
+        if self.state == "menu":
+            self.world.step(self.demo_commands(), DT)
+            self.art.update_tracks(self.world, DT)
+            self.kick_dust()
+            self.consume_events()
+            if self.world.status != "play" or self.world.time > 45:
+                self.demo_end -= DT
+                if self.demo_end <= 0:
+                    self.new_demo()
+        elif self.state == "play":
+            self.world.step(self.commands(), DT)
+            self.art.update_tracks(self.world, DT)
+            self.kick_dust()
+            self.consume_events()
+            if self.world.status != "play":
+                self.finish()
+        elif self.state in ("intro", "won", "lost"):
+            self.timer -= DT
+            if self.timer <= 0:
+                self.advance()
+
+    def advance(self):
+        if self.state == "intro":
+            self.state = "play"
+            self.fire_edge = self.bomb_edge = False
+        elif self.state == "won":
+            self.load()
+        elif self.state == "lost":
+            self.load(self.world.survivors())   # a kilőtt gépek nem térnek vissza
+
+    # ---- bemenet -------------------------------------------------------------
+    def event(self, e):
+        if e.type == pygame.QUIT:
+            return False
+        if e.type == pygame.JOYDEVICEADDED:
+            pad = pygame.joystick.Joystick(e.device_index)
+            self.pads[pad.get_instance_id()] = pad
+        elif e.type == pygame.JOYDEVICEREMOVED:
+            self.pads.pop(e.instance_id, None)
+        elif e.type == pygame.WINDOWFOCUSLOST and self.state == "play":
+            self.state = "pause"
+        elif e.type == pygame.MOUSEMOTION and self.state == "menu":
+            for i in range(4):
+                if self.menu_rect(i).collidepoint(e.pos):
+                    self.cursor = i
+        elif e.type == pygame.MOUSEBUTTONDOWN:
+            if self.state == "play":
+                self.fire_edge |= e.button == 1
+                self.bomb_edge |= e.button == 2
+            elif self.state in ("intro", "won", "lost") and e.button == 1:
+                if self.t - self.opened > .4:   # a csata utolsó kattintásai még ne zárják be
+                    self.hold = True            # ez a kattintás még ne lőjön
+                    self.advance()
+            elif self.state in ("pause", "over") and e.button == 1:
+                for r, code in self.hot:
+                    if r.collidepoint(e.pos):
+                        self.hold = True        # ez a kattintás még ne lőjön
+                        return self.key(code)
+            elif self.state == "menu" and e.button == 1:
+                for i in range(4):
+                    if self.menu_rect(i).collidepoint(e.pos):
+                        self.cursor = i
+                        if i == 2 and 320 <= e.pos[0] - self.menu_rect(i).x < 359:   # balra nyíl
+                            self.start = (self.start - 1) % self.save["unlocked"]
+                            return True
+                        return self.choose()
+        elif e.type == pygame.KEYDOWN:
+            return self.key(e.key)
+        return True
+
+    def key(self, k):
+        if k == pygame.K_m:
+            self.audio.toggle()
+        elif k == pygame.K_f:
+            pygame.display.toggle_fullscreen()
+        elif k == pygame.K_t:
+            self.guide = not self.guide
+        elif self.state == "menu":
+            if k in (pygame.K_UP, pygame.K_w):
+                self.cursor = (self.cursor - 1) % 4
+            elif k in (pygame.K_DOWN, pygame.K_s):
+                self.cursor = (self.cursor + 1) % 4
+            elif k in (pygame.K_LEFT, pygame.K_a) and self.cursor == 2:
+                self.start = (self.start - 1) % self.save["unlocked"]
+            elif k in (pygame.K_RIGHT, pygame.K_d) and self.cursor == 2:
+                self.start = (self.start + 1) % self.save["unlocked"]
+            elif k in (pygame.K_RETURN, pygame.K_SPACE):
+                return self.choose()
+            elif k == pygame.K_ESCAPE:
+                return False
+        elif self.state == "pause":
+            if k == pygame.K_q:
+                self.to_menu()
+            elif k in (pygame.K_ESCAPE, pygame.K_p, pygame.K_RETURN):
+                self.state = "play"
+        elif self.state == "play" and k in (pygame.K_ESCAPE, pygame.K_p):
+            self.state = "pause"
+        elif self.state == "over":
+            if k == pygame.K_r:
+                self.new_run(self.players)
+            elif k in (pygame.K_RETURN, pygame.K_ESCAPE):
+                self.to_menu()
+        elif self.state in ("intro", "won", "lost"):
+            if k == pygame.K_ESCAPE:
+                self.to_menu()
+            elif k == pygame.K_RETURN and self.t >= self.opened:    # a késleltetett felirat előtt még ne
+                self.advance()
+        return True
+
+    def choose(self):
+        if self.cursor < 2:
+            self.new_run(self.cursor + 1)
+        elif self.cursor == 2:
+            self.start = (self.start + 1) % self.save["unlocked"]
+        else:
+            return False
+        return True
+
+    # ---- rajzolás ---------------------------------------------------------------
+    def draw_world(self):
+        v, w = self.view, self.world
+        v.blit(self.art.board(w.grid), (0, 0))
+        v.blit(self.art.marks, (0, 0))
+        v.blit(self.art.tracks, (0, 0))
+        self.art.smoke(v, self.dust)
+        for b in w.bombs:
+            self.art.bomb(v, b)
+        if self.guide and self.state in ("play", "intro"):
+            for p in w.players:
+                if p.alive:
+                    self.draw_guide(p)
+        for p in w.players:
+            if p.alive:
+                self.art.light(v, p.x, p.y, 90, (26, 34, 30))
+        for t in sorted(w.tanks, key=lambda t: t.y):
+            self.art.tank(v, t, self.t, w.wet(t))
+        self.art.smoke(v, self.smoke)
+        for s in w.shells:
+            self.art.shell(v, s)
+        for x, y, _, _, life, full, col in self.parts:
+            k = life / full
+            if col is None:
+                pygame.draw.circle(v, (255, 214, 150), (x, y), 98 * (1 - k * .6), 1 + int(10 * k))
+            else:
+                pygame.draw.circle(v, col, (x, y), 1 + 4 * k)
+        dx = dy = 0
+        if self.shake:
+            dx, dy = (random.uniform(-.5, .5) * self.shake for _ in "xy")
+        self.screen.fill(INK)
+        self.screen.blit(v, (dx, BAR + dy))
+        for x, y, _, s, col in self.texts:
+            self.text(s, 26, x, y + BAR - 24, col)
+        if self.state == "intro":
+            for p in w.players:
+                self.text(f"{p.slot + 1}. játékos", 24, p.x, p.y + BAR - 36, PLAYER[p.slot])
+
+    def draw_guide(self, p):
+        """Pontsor az utolsó visszapattanásig, és egy kicsit utána."""
+        pts, _ = self.world.trace(p.x, p.y, p.aim, p.spec.bounces)
+        budget, off = 1000.0, 34.0
+        for n, (a, b) in enumerate(zip(pts, pts[1:])):
+            d = math.hypot(b[0] - a[0], b[1] - a[1])
+            if n:
+                off = 10
+            if n == p.spec.bounces:
+                budget = min(budget, 150)
+            while d and off < min(d, budget):
+                k = off / d
+                pygame.draw.circle(self.view, GOLD if n else PLAYER[p.slot],
+                                   (a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k), 2)
+                off += 18
+            budget -= d
+            if budget <= 0:
+                break
+
+    def run(self):
+        left, alive = 0.0, True
+        while alive:
+            left = min(left + self.clock.tick(60) / 1000, .1)
+            for e in pygame.event.get():
+                alive = alive and self.event(e)
+            while left >= DT:
+                self.update()
+                left -= DT
+            self.draw()
+            pygame.display.flip()
+        pygame.quit()
+
+
+if __name__ == "__main__":
+    Game().run()
+    sys.exit()
