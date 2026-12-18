@@ -15,6 +15,7 @@ DARK = (11, 13, 24)
 STEEL = (38, 44, 66)
 DIM = (136, 146, 172)
 TITLES = ("dincondensed", "impact", "bahnschrift", "dejavusanscondensed")
+MENU = 5                     # a főmenü sorainak száma
 BODIES = ("avenirnextcondensed", "bahnschrift", "arialnarrow", "dejavusans")
 
 
@@ -27,7 +28,7 @@ class UI:
         self.paths = dict(title=find(TITLES), body=find(BODIES))
         self.fonts, self.labels, self.boxes = {}, {}, {}
         self.hot = []                   # kattintható gombok: (téglalap, billentyűkód)
-        self.slide = [0.0] * 4          # a menügombok kicsúszása
+        self.slide = [0.0] * MENU          # a menügombok kicsúszása
         self.shown = [0.0, 0.0]         # pörgő pontszám
         self.scan = pygame.Surface(SIZE, pygame.SRCALPHA)
         for y in range(0, SIZE[1], 4):
@@ -113,7 +114,7 @@ class UI:
 
     # ---- fejléc -----------------------------------------------------------------
     def animate_ui(self, dt):
-        for i in range(4):
+        for i in range(MENU):
             self.slide[i] += ((i == self.cursor) - self.slide[i]) * min(1, dt * 14)
         for i, total in enumerate(self.totals()):
             self.shown[i] += (total - self.shown[i]) * min(1, dt * 9)
@@ -139,11 +140,14 @@ class UI:
             pygame.draw.circle(self.screen, GOLD if p.alive and i < bombs else STEEL, c, 6)
             pygame.draw.circle(self.screen, DARK, c, 2)
 
-    def draw_bar(self):
+    def bar_base(self):
         s = self.screen
         s.fill(DARK, (0, 0, SIZE[0], BAR))
         for x in range(-BAR, SIZE[0], 14):      # ferde szövetminta
             pygame.draw.line(s, (18, 21, 36), (x, BAR), (x + BAR, 0), 3)
+
+    def draw_bar(self):
+        self.bar_base()
         mid = BAR // 2 - 2
         # pálya
         self.slab(-20, 0, 92, BAR - 4, MINT)
@@ -236,11 +240,12 @@ class UI:
         self.text("•  •  •  •  •  •  •  •  •  •  •  •  •  •  •  •  •  •  •  •  •  •  •  •  •  •  •  •", 22, 66, 262, CREAM, "left")
 
         lv = get_level(self.start)
-        labels = [("EGY JÁTÉKOS", ""), ("KÉT JÁTÉKOS", ""), (f"PÁLYA {self.start + 1:02}", lv["name"]), ("KILÉPÉS", "")]
+        labels = [("EGY JÁTÉKOS", ""), ("KÉT JÁTÉKOS", ""), ("HÁLÓZATI JÁTÉK", ""),
+                  (f"PÁLYA {self.start + 1:02}", lv["name"]), ("KILÉPÉS", "")]
         for i, (label, note) in enumerate(labels):
             r, k = self.menu_rect(i), self.slide[i]
             on = i == self.cursor
-            col = RED if i == 3 else MINT
+            col = RED if i == 4 else MINT
             x = r.x + int(k * 22)
             self.slab(x, r.y, r.w, r.h, col if on else STEEL, None if on else (70, 80, 112), 255 if on else 215)
             if on:
@@ -249,7 +254,7 @@ class UI:
             self.text(label, 40, x + 36, r.centery + 1, ink, "left", "title", not on)
             if note:
                 self.text(note, 20, x + 180, r.centery, ink, "left", shadow=False)
-            if i == 2:
+            if i == 3:
                 for d in (-1, 1):
                     cx = x + (318 if d < 0 else 356)
                     pygame.draw.polygon(s, ink, [(cx + 7 * d, r.centery), (cx - 5 * d, r.centery - 9),
@@ -265,11 +270,16 @@ class UI:
         self.text(f"{self.save['best']:06}", 50, 840, 94, CREAM, "left", "title")
         self.text("ELÉRT PÁLYA", 18, 1000, 60, GOLD, "left")
         self.text(f"{self.save['unlocked']:02}", 50, 996, 94, CREAM, "left", "title")
-        s.fill(DARK, (0, SIZE[1] - 46, SIZE[0], 46))
+        self.footer(("nyilak", "választás"), ("Enter", "indítás"), ("T", "célzóvonal"),
+                    ("M", "hang be" if self.audio.on else "hang ki"),
+                    ("Z", "zene be" if self.audio.music_on else "zene ki"), ("F", "teljes képernyő"), ("P", "szünet"))
+
+    def footer(self, *keys):
+        """Gyorsgombok a képernyő alján."""
+        self.screen.fill(DARK, (0, SIZE[1] - 46, SIZE[0], 46))
         self.neon(0, SIZE[0], SIZE[1] - 48, MINT)
         x = 64
-        for k, v in (("nyilak", "választás"), ("Enter", "indítás"), ("T", "célzóvonal"),
-                     ("M", "hang be" if self.audio.on else "hang ki"), ("F", "teljes képernyő"), ("P", "szünet")):
+        for k, v in keys:
             x = self.keycap(k, x, SIZE[1] - 22, MINT)
             x += self.text(v, 20, x, SIZE[1] - 23, DIM, "left") + 24 if v else 0
 
@@ -298,6 +308,9 @@ class UI:
             self.draw_menu()
             pygame.mouse.set_visible(True)
             return
+        if self.state in ("browse", "connect", "lobby", "net"):
+            self.draw_online()
+            return
         self.draw_world()
         self.draw_bar()
         lv = self.level
@@ -325,7 +338,11 @@ class UI:
         playing = self.state in ("play", "intro")
         pygame.mouse.set_visible(not playing)
         if playing:
-            x, y = pygame.mouse.get_pos()
-            pygame.draw.circle(self.screen, INK, (x, y), 13, 5)
-            pygame.draw.circle(self.screen, PLAYER[0], (x, y), 12, 2)
-            pygame.draw.circle(self.screen, CREAM, (x, y), 2)
+            self.crosshair(PLAYER[0])
+
+    def crosshair(self, col):
+        x, y = pygame.mouse.get_pos()
+        pygame.draw.circle(self.screen, INK, (x, y), 13, 5)
+        pygame.draw.circle(self.screen, col, (x, y), 12, 2)
+        pygame.draw.circle(self.screen, CREAM, (x, y), 2)
+

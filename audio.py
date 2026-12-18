@@ -7,6 +7,9 @@ import pygame
 
 RATE = 22050
 MUSIC_VOL = .38
+OWN_ENGINE = .16            # a saját tank motorja teljes sebességnél
+OTHER_ENGINE = .045         # egy másik tanké
+OTHERS_MAX = .09            # az összes többié együtt: mindig halkabb a sajátnál
 
 
 def _sound(samples, vol):
@@ -54,6 +57,19 @@ def _thump(f0, f1, dur, noise=0.0, decay=5.0, cutoff=600, tail=.3):
         out.append((body * (1 - noise) + rng.uniform(-1, 1) * 2.5 * noise)
                    * math.exp(-decay * k) * min(1, i / 90) * min(1, (n - i) / 200))
     return _room(_dull(out, cutoff), tail=tail)
+
+
+def _engine(freq, seed):
+    """Két másodperces, varrat nélkül ismételhető motorduruzsolás (freq: fél Hz többszöröse)."""
+    rng, n = random.Random(seed), RATE * 2
+    out = []
+    for i in range(n):
+        t = i / RATE
+        ph = math.tau * freq * t + .5 * math.sin(math.tau * 1.5 * t)
+        hum = sum(math.sin(k * ph) / k for k in range(1, 7))
+        throb = .75 + .25 * math.sin(math.tau * freq / 4 * t)
+        out.append(hum * throb + rng.uniform(-.7, .7))
+    return _dull(out * 2, 420)[n:]      # a második kör már beállt szűrővel szól: nem kattan az ismétlésnél
 
 
 def _chime(freqs, step):
@@ -115,7 +131,7 @@ def _music():
 
 class Audio:
     def __init__(self):
-        self.on, self.sounds = True, {}
+        self.on, self.music_on, self.sounds = True, True, {}      # on: csak a hangeffektek
         try:
             pygame.mixer.quit()     # a pygame.init() már elindította az alapértelmezett formátummal
             pygame.mixer.init(RATE, -16, 1, 512, allowedchanges=0)
@@ -134,6 +150,10 @@ class Audio:
             boom=mk(.75, 95, 28, .9, .5, 4, 380, .7),
             win=_sound(_chime((196, 247, 294, 392), .17), .42),
             lose=_sound(_chime((165, 139, 110), .27), .42))
+        self.engines = [_sound(_engine(f, i), 0) for i, f in enumerate((54, 42))]     # saját, többiek
+        self.levels = [0.0, 0.0]
+        for s in self.engines:
+            s.play(-1)
         self.music = _sound(_music(), MUSIC_VOL)
         self.music.play(-1)
 
@@ -141,7 +161,25 @@ class Audio:
         if self.on and name in self.sounds:
             self.sounds[name].play()
 
+    def drive(self, own, others, dt):
+        """Motorhang. own, others: a haladó tankok sebességének aránya a játékos végsebességéhez (0..1)."""
+        if not self.sounds:
+            return
+        loud = lambda k: .6 + .4 * min(1, k)
+        goals = (OWN_ENGINE * max(map(loud, own), default=0),
+                 min(OTHERS_MAX, OTHER_ENGINE * sum(map(loud, others))))
+        for i, goal in enumerate(goals):    # lágy fel- és lefutás, hogy ne kattogjon
+            v = self.levels[i] + ((goal if self.on else 0) - self.levels[i]) * min(1, dt * 10)
+            self.levels[i] = v if v > .001 else 0.0
+            self.engines[i].set_volume(self.levels[i])
+
     def toggle(self):
         self.on = not self.on
+        if not self.on:             # az épp szóló effektek is hallgassanak el
+            for s in self.sounds.values():
+                s.stop()
+
+    def toggle_music(self):
+        self.music_on = not self.music_on
         if self.sounds:
-            self.music.set_volume(MUSIC_VOL if self.on else 0)
+            self.music.set_volume(MUSIC_VOL if self.music_on else 0)

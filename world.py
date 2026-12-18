@@ -4,13 +4,14 @@ import math
 import random
 from dataclasses import dataclass, field
 
-from levels import H, SPAWNS, W, build_grid
+from levels import CORNERS, H, SPAWNS, W, build_grid
 
 T = 48                      # csempeméret (képpont)
 R = 17                      # tank sugara
 TAU = math.tau
 BLAST = 98                  # magbomba hatósugara
 FUSE = 6.0
+ROUND = 120                 # a hálózati kör leghosszabb ideje (másodperc)
 WADE = 3                    # a vízben ennyiszer lassabb a tank
 
 
@@ -151,6 +152,9 @@ class World:
         if not any(e.alive for e in self.enemies):
             return "won"
         return "play"
+
+    def foes(self, a, b):
+        return a.team != b.team
 
     def survivors(self):
         return {e.origin for e in self.enemies if e.alive}
@@ -496,7 +500,7 @@ class World:
             self.shell_pairs()
         for b in self.bombs:
             b.age += dt
-            near = b.age > 1 and any(t.team != b.owner.team and math.hypot(t.x - b.x, t.y - b.y) < 46
+            near = b.age > 1 and any(self.foes(t, b.owner) and math.hypot(t.x - b.x, t.y - b.y) < 46
                                      for t in self.tanks)
             if b.age > FUSE or near:
                 self.explode(b)
@@ -554,3 +558,30 @@ class World:
                         and not (a.owner is b.owner and max(a.age, b.age) < .2):
                     a.alive = b.alive = False
                     self.events.append(("fizzle", a.x, a.y, None))
+
+
+class Duel(World):
+    """Hálózati kör: mindenki mindenki ellen, gépi ellenfelek nélkül."""
+    def __init__(self, level, spawns):
+        """spawns: (játékos sorszáma, sarok sorszáma) párok."""
+        super().__init__(dict(level, enemies=[]), 0)
+        for slot, corner in spawns:
+            x, y = ((c + .5) * T for c in CORNERS[corner])
+            a = math.atan2(H * T / 2 - y, W * T / 2 - x)
+            self.players.append(Tank("player", x, y, 0, slot=slot, hull=a, aim=a))
+
+    def foes(self, a, b):
+        return a is not b
+
+    @property
+    def status(self):
+        return "play" if len(self.tanks) > 1 and self.time < ROUND else "over"
+
+    @property
+    def winner(self):
+        """Az egyetlen túlélő sorszáma; None, ha döntetlen."""
+        left = self.tanks
+        return left[0].slot if len(left) == 1 else None
+
+    def tank_of(self, slot):
+        return next((p for p in self.players if p.slot == slot), None)

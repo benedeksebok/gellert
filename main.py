@@ -11,8 +11,9 @@ import pygame
 from art import CREAM, GOLD, INK, PLAYER, Art, color_of
 from audio import Audio
 from levels import H, W, get_level
-from ui import BAR, SIZE, UI
-from world import TAU, T, Command, World
+from online import ONLINE, Online
+from ui import BAR, MENU, SIZE, UI
+from world import SPECS, TAU, T, Command, World
 
 SAVE = Path(__file__).with_name("mentes.json")
 ICON = Path(__file__).with_name("icon.png")
@@ -22,7 +23,7 @@ DUST = (196, 164, 126)      # a felvert por színe
 SPRAY = (170, 216, 232)     # a felfröccsenő víz színe
 
 
-class Game(UI):
+class Game(Online, UI):
     def __init__(self):
         pygame.init()
         try:                        # az ablak és a Dock ikonja
@@ -33,10 +34,11 @@ class Game(UI):
         pygame.display.set_caption("Gellert")
         self.clock, self.art, self.audio = pygame.time.Clock(), Art(), Audio()
         self.pads = {}
-        self.save = dict(best=0, unlocked=1)
+        self.save = dict(best=0, unlocked=1, name="Játékos", address="")
         try:
             data = json.loads(SAVE.read_text())
-            self.save = dict(best=int(data["best"]), unlocked=max(1, int(data["unlocked"])))
+            self.save.update(best=int(data["best"]), unlocked=max(1, int(data["unlocked"])),
+                             name=str(data.get("name", "Játékos"))[:12], address=str(data.get("address", ""))[:60])
         except (OSError, ValueError, KeyError, TypeError):
             pass
         self.cursor = self.start = 0
@@ -46,6 +48,7 @@ class Game(UI):
         self.fire_edge = self.bomb_edge = self.hold = False
         self.players, self.score, self.record = 1, [0, 0], False
         self.init_ui()
+        self.init_online()
         self.to_menu()
 
     # ---- bemutató a menü mögött -----------------------------------------------
@@ -56,9 +59,12 @@ class Game(UI):
 
     def new_demo(self):
         self.world = World(get_level(random.randint(1, 30)), 2)
+        self.clear_effects()
+        self.goals, self.demo_end = [None, None], 1.5
+
+    def clear_effects(self):
         self.parts, self.texts, self.smoke, self.dust = [], [], [], []
         self.art.clear_tracks()
-        self.goals, self.demo_end = [None, None], 1.5
 
     def demo_commands(self):
         """Egyszerű robotpilóta a két bemutató tanknak."""
@@ -87,8 +93,7 @@ class Game(UI):
     def load(self, survivors=None):
         self.level = get_level(self.index)
         self.world = World(self.level, self.players, survivors)
-        self.parts, self.texts, self.smoke, self.dust = [], [], [], []
-        self.art.clear_tracks()
+        self.clear_effects()
         self.p2_aim = 0.0
         self.state, self.timer, self.opened = "intro", 2.4, self.t
 
@@ -107,10 +112,7 @@ class Game(UI):
             self.lives -= 1
         if sum(self.score) > self.save["best"]:
             self.save["best"], self.record = sum(self.score), True
-        try:
-            SAVE.write_text(json.dumps(self.save))
-        except OSError:
-            pass
+        self.write_save()
         self.audio.play("win" if won else "lose")
         self.state, self.timer = ("won" if won else "lost" if self.lives else "over"), 2.0
         self.opened = self.t
@@ -118,10 +120,17 @@ class Game(UI):
             self.timer += WIN_DELAY
             self.opened += WIN_DELAY
 
-    def commands(self):
+    def write_save(self):
+        try:
+            SAVE.write_text(json.dumps(self.save))
+        except OSError:
+            pass
+
+    def commands(self, me=None):
+        """A két helyi játékos parancsa. me: az egérrel irányított tank, ha nem az első."""
         k, mouse = pygame.key.get_pressed(), pygame.mouse.get_pressed()
         mx, my = pygame.mouse.get_pos()
-        me = self.world.players[0]
+        online, me = me is not None, me or self.world.players[0]
         self.hold = self.hold and mouse[0]
         c1 = Command(k[pygame.K_d] - k[pygame.K_a], k[pygame.K_s] - k[pygame.K_w],
                      math.atan2(my - BAR - me.y, mx - me.x),
@@ -136,7 +145,7 @@ class Game(UI):
         for pad in list(self.pads.values())[:1]:
             ax = lambda i: pad.get_axis(i) if i < pad.get_numaxes() and abs(pad.get_axis(i)) > .2 else 0
             bt = lambda i: i < pad.get_numbuttons() and pad.get_button(i)
-            c = c2 if self.players == 2 else c1
+            c = c2 if self.players == 2 and not online else c1
             if ax(0) or ax(1):
                 c.mx, c.my = ax(0), ax(1)
             if ax(2) or ax(3):
@@ -152,7 +161,7 @@ class Game(UI):
                 self.puff(s.x - s.vx / v * 9, s.y - s.vy / v * 9, 1, 7, .75, 5,
                           (236, 206, 150) if s.charged else (206, 200, 196))
         for name, x, y, data in self.world.events:
-            if self.state != "menu":
+            if self.state in ("play", "net"):
                 self.audio.play(name)
             if name == "fire":
                 self.puff(x, y, 6, 10, .6, 40)
@@ -237,7 +246,13 @@ class Game(UI):
             t[1] -= 28 * DT
             t[2] -= DT
         self.texts = [t for t in self.texts if t[2] > 0]
-        if self.state == "menu":
+        match = self.state in ONLINE and self.update_online(DT)
+        if match:
+            self.art.update_tracks(self.world, DT)
+            if self.session.phase == "play":
+                self.kick_dust()
+            self.consume_events()
+        elif self.state == "menu" or self.state in ONLINE:
             self.world.step(self.demo_commands(), DT)
             self.art.update_tracks(self.world, DT)
             self.kick_dust()
@@ -257,6 +272,19 @@ class Game(UI):
             self.timer -= DT
             if self.timer <= 0:
                 self.advance()
+        self.engine_sound()
+
+    def engine_sound(self):
+        """A haladó tankok motorja; a saját tank hangosabb a többinél."""
+        own, others = [], []
+        net = self.state == "net"
+        if self.state == "play" or net and self.session.phase == "play":
+            mine = [self.session.me] if net else self.world.players
+            for t in self.world.tanks:
+                k = math.hypot(t.vx, t.vy) / SPECS["player"].speed
+                if k > .06:
+                    (own if t in mine else others).append(k)
+        self.audio.drive(own, others, DT)
 
     def advance(self):
         if self.state == "intro":
@@ -276,10 +304,12 @@ class Game(UI):
             self.pads[pad.get_instance_id()] = pad
         elif e.type == pygame.JOYDEVICEREMOVED:
             self.pads.pop(e.instance_id, None)
+        elif self.state in ONLINE:
+            self.online_event(e)
         elif e.type == pygame.WINDOWFOCUSLOST and self.state == "play":
             self.state = "pause"
         elif e.type == pygame.MOUSEMOTION and self.state == "menu":
-            for i in range(4):
+            for i in range(MENU):
                 if self.menu_rect(i).collidepoint(e.pos):
                     self.cursor = i
         elif e.type == pygame.MOUSEBUTTONDOWN:
@@ -296,10 +326,10 @@ class Game(UI):
                         self.hold = True        # ez a kattintás még ne lőjön
                         return self.key(code)
             elif self.state == "menu" and e.button == 1:
-                for i in range(4):
+                for i in range(MENU):
                     if self.menu_rect(i).collidepoint(e.pos):
                         self.cursor = i
-                        if i == 2 and 320 <= e.pos[0] - self.menu_rect(i).x < 359:   # balra nyíl
+                        if i == 3 and 320 <= e.pos[0] - self.menu_rect(i).x < 359:   # balra nyíl
                             self.start = (self.start - 1) % self.save["unlocked"]
                             return True
                         return self.choose()
@@ -307,21 +337,31 @@ class Game(UI):
             return self.key(e.key)
         return True
 
-    def key(self, k):
+    def toggles(self, k):
+        """A mindenhol működő kapcsolók; igaz, ha a billentyű ilyen volt."""
         if k == pygame.K_m:
             self.audio.toggle()
+        elif k == pygame.K_z:
+            self.audio.toggle_music()
         elif k == pygame.K_f:
             pygame.display.toggle_fullscreen()
         elif k == pygame.K_t:
             self.guide = not self.guide
-        elif self.state == "menu":
+        else:
+            return False
+        return True
+
+    def key(self, k):
+        if self.toggles(k):
+            return True
+        if self.state == "menu":
             if k in (pygame.K_UP, pygame.K_w):
-                self.cursor = (self.cursor - 1) % 4
+                self.cursor = (self.cursor - 1) % MENU
             elif k in (pygame.K_DOWN, pygame.K_s):
-                self.cursor = (self.cursor + 1) % 4
-            elif k in (pygame.K_LEFT, pygame.K_a) and self.cursor == 2:
+                self.cursor = (self.cursor + 1) % MENU
+            elif k in (pygame.K_LEFT, pygame.K_a) and self.cursor == 3:
                 self.start = (self.start - 1) % self.save["unlocked"]
-            elif k in (pygame.K_RIGHT, pygame.K_d) and self.cursor == 2:
+            elif k in (pygame.K_RIGHT, pygame.K_d) and self.cursor == 3:
                 self.start = (self.start + 1) % self.save["unlocked"]
             elif k in (pygame.K_RETURN, pygame.K_SPACE):
                 return self.choose()
@@ -350,6 +390,8 @@ class Game(UI):
         if self.cursor < 2:
             self.new_run(self.cursor + 1)
         elif self.cursor == 2:
+            self.open_browse()
+        elif self.cursor == 3:
             self.start = (self.start + 1) % self.save["unlocked"]
         else:
             return False
@@ -364,8 +406,8 @@ class Game(UI):
         self.art.smoke(v, self.dust)
         for b in w.bombs:
             self.art.bomb(v, b)
-        if self.guide and self.state in ("play", "intro"):
-            for p in w.players:
+        if self.guide and self.state in ("play", "intro", "net"):
+            for p in w.players if self.state != "net" else filter(None, [self.session.me]):
                 if p.alive:
                     self.draw_guide(p)
         for p in w.players:
@@ -423,6 +465,7 @@ class Game(UI):
                 left -= DT
             self.draw()
             pygame.display.flip()
+        self.close_online()
         pygame.quit()
 
 

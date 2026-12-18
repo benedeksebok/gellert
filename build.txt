@@ -1,0 +1,9 @@
+
+build: 
+
+py -m pip install pygame-ce pyinstaller pillow
+py -m PyInstaller --onefile --windowed --name Gellert --icon icon.png --add-data "icon.png;." main.py
+
+
+python3 -m PyInstaller --onedir --windowed --name Gellert --icon icon.png --add-data "icon.png:." main.py
+

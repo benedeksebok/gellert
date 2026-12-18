@@ -9,6 +9,7 @@ from collections import deque
 
 W, H = 24, 14
 SPAWNS = [(2, 5), (2, 8)]
+CORNERS = [(2, 2), (21, 11), (21, 2), (2, 11)]     # hálózati kezdőhelyek; az első kettő átlósan szemben
 
 LEVELS = [
     dict(name="Nyitott ajtó", hint="Jobb gomb nyomva tartva vagy WASD: mozgás, bal gomb: lövés",
@@ -52,6 +53,26 @@ LEVELS = [
     dict(name="Az Öreg Tölgy", hint="Hat találatot bír; egy gellert kettőnek számít",
          walls=[(6, 3, 1, 2), (6, 9, 1, 2), (10, 2, 2, 1), (10, 11, 2, 1)],
          crates=[(11, 5, 1, 4)], enemies=[("tolgy", 18, 6), ("csira", 20, 2), ("csira", 20, 11)]),
+]
+
+
+def arena(name, **parts):
+    """Hálózati pálya: csak a bal felső negyedet kell megadni, a többi tükrözéssel készül."""
+    lv = dict(name=name, hint="", enemies=[])
+    for key, rects in parts.items():
+        lv[key] = [r for x, y, w, h in rects
+                   for r in ((x, y, w, h), (W - x - w, y, w, h), (x, H - y - h, w, h), (W - x - w, H - y - h, w, h))]
+    return lv
+
+
+ARENAS = [
+    arena("Négy sarok", walls=[(11, 2, 1, 2), (2, 6, 2, 1), (10, 6, 2, 1), (5, 4, 3, 1)]),
+    arena("Tükörtó", walls=[(5, 3, 1, 2), (11, 1, 1, 2), (1, 6, 2, 1)], ponds=[(9, 5, 3, 2)], crates=[(7, 1, 1, 2)]),
+    arena("Ládaraktár", walls=[(11, 3, 1, 2)], crates=[(6, 1, 1, 3), (2, 5, 3, 1), (8, 5, 1, 2)]),
+    arena("Belső udvar", walls=[(5, 2, 1, 3), (8, 4, 3, 1), (8, 5, 1, 2), (11, 1, 1, 2), (2, 6, 1, 1)]),
+    arena("Tavak között", walls=[(10, 6, 1, 1), (9, 2, 1, 2), (2, 6, 1, 1), (5, 5, 2, 1)],
+          ponds=[(6, 1, 2, 3), (11, 3, 1, 2)]),
+    arena("Kereszt", walls=[(11, 4, 1, 3), (6, 6, 3, 1), (4, 3, 2, 1)], crates=[(11, 2, 1, 1), (2, 6, 1, 1)]),
 ]
 
 COST = dict(csira=1, tovis=2, spora=2, inda=3, kereg=3, szitakoto=3, tolgy=8)

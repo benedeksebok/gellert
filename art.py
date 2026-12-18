@@ -14,7 +14,7 @@ MINT = (96, 226, 190)
 PLUM = (206, 140, 255)
 COLORS = dict(csira=(150, 200, 92), tovis=(226, 92, 112), inda=(64, 168, 130), spora=(214, 132, 72),
               kereg=(168, 172, 180), szitakoto=(92, 176, 236), tolgy=(190, 96, 58))
-PLAYER = [MINT, PLUM]
+PLAYER = [MINT, PLUM, (255, 136, 96), (104, 168, 255)]     # a 3. és 4. csak hálózaton
 TRACK = (22, 10, 10, 150)    # a keréknyom színe és kezdeti erőssége
 SS = 4                      # túlmintavételezés
 
