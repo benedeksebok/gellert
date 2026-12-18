@@ -1,5 +1,8 @@
 # Gellert
 
+[Letöltés Windows-ra és macOS-re](https://github.com/benedeksebok/gellert/releases)
+
+
 Felülnézetes, pattogós tankcsata egy elhagyott, éjszakai üvegházban, sötét parkettán és rönkfalak között. Python és pygame-ce, külső kép- és hangfájlok nélkül.
 
     pip install pygame-ce
