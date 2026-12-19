@@ -2,18 +2,20 @@
 """Gellert – pattogós tankcsata  Indítás: python3 main.py"""
 import json
 import math
+import os
 import random
 import sys
+import time
 from pathlib import Path
 
 import pygame
 
-from art import CREAM, GOLD, INK, PLAYER, Art, color_of
+from art import CREAM, GOLD, INK, PLAYER, WHEEL, Art, color_of
 from audio import Audio
 from levels import H, W, get_level
 from online import ONLINE, Online
 from ui import BAR, MENU, SIZE, UI
-from world import SPECS, TAU, T, Command, World
+from world import SPECS, TAU, T, Command, World, adiff
 
 SAVE = Path(__file__).with_name("mentes.json")
 ICON = Path(__file__).with_name("icon.png")
@@ -25,13 +27,17 @@ SPRAY = (170, 216, 232)     # a felfröccsenő víz színe
 
 class Game(Online, UI):
     def __init__(self):
+        os.environ.setdefault("SDL_WINDOWS_DPI_SCALING", "1")   # Windowson is a valódi képpontokra rajzoljon
+        os.environ.setdefault("SDL_RENDER_VSYNC", "1")          # minden kép a kijelző ütemére jelenjen meg
         pygame.init()
+        self.window = pygame.Window("Gellert", SIZE, resizable=True, allow_high_dpi=True)
+        self.window.minimum_size = SIZE[0] // 2, SIZE[1] // 2
+        self.full = False
+        self.last, self.hulls, self.rolls, self.blend = {}, {}, {}, 1.0   # az előző lépés helyzetei a köztes képekhez
         try:                        # az ablak és a Dock ikonja
-            pygame.display.set_icon(pygame.image.load(ICON))
+            self.window.set_icon(pygame.image.load(ICON))
         except (OSError, pygame.error):
             pass
-        self.screen = pygame.display.set_mode(SIZE, pygame.SCALED | pygame.RESIZABLE)
-        pygame.display.set_caption("Gellert")
         self.clock, self.art, self.audio = pygame.time.Clock(), Art(), Audio()
         self.pads = {}
         self.save = dict(best=0, unlocked=1, name="Játékos", address="")
@@ -129,7 +135,7 @@ class Game(Online, UI):
     def commands(self, me=None):
         """A két helyi játékos parancsa. me: az egérrel irányított tank, ha nem az első."""
         k, mouse = pygame.key.get_pressed(), pygame.mouse.get_pressed()
-        mx, my = pygame.mouse.get_pos()
+        mx, my = self.mouse()
         online, me = me is not None, me or self.world.players[0]
         self.hold = self.hold and mouse[0]
         c1 = Command(k[pygame.K_d] - k[pygame.K_a], k[pygame.K_s] - k[pygame.K_w],
@@ -344,7 +350,14 @@ class Game(Online, UI):
         elif k == pygame.K_z:
             self.audio.toggle_music()
         elif k == pygame.K_f:
-            pygame.display.toggle_fullscreen()
+            try:
+                if self.full:
+                    self.window.set_windowed()
+                else:
+                    self.window.set_fullscreen(True)    # True: az asztal felbontásán
+                self.full = not self.full
+            except pygame.error:        # a rendszer elutasíthatja, például ha az ablak a háttérben van
+                pass
         elif k == pygame.K_t:
             self.guide = not self.guide
         else:
@@ -398,46 +411,102 @@ class Game(Online, UI):
         return True
 
     # ---- rajzolás ---------------------------------------------------------------
-    def draw_world(self):
-        v, w = self.view, self.world
-        v.blit(self.art.board(w.grid), (0, 0))
-        v.blit(self.art.marks, (0, 0))
-        v.blit(self.art.tracks, (0, 0))
-        self.art.smoke(v, self.dust)
+    def draw_world(self, dim=0):
+        """A játéktér; dim: hányszoros sötétítés kerüljön rá a menük mögött."""
+        v, w, art, k = self.view, self.world, self.art, self.k
+        dx = dy = 0
+        if self.shake:
+            dx, dy = (round(random.uniform(-.5, .5) * self.shake) for _ in "xy")
+        at = lambda x, y: ((x + dx) * k, (y + BAR + dy) * k)
+        pose = {t: self.pose(t) for t in w.tanks}
+        # a talaj logikai felbontásban készül, és egyben nagyítjuk
+        v.blit(art.board(w.grid), (0, 0))
+        v.blit(art.marks, (0, 0))
+        v.blit(art.tracks, (0, 0))
+        art.smoke(v, self.dust)
+        for p in w.players:
+            if p.alive:
+                art.light(v, pose[p][0], pose[p][1], 90, (26, 34, 30))
+        self.base.fill(INK)
+        self.base.blit(v, (dx, BAR + dy))
+        if dim:                     # a menük mögött a mozgó elemeket egyenként sötétítjük, az egész kép drága lenne
+            art.smoke(self.base, self.smoke, 1, dx, BAR + dy)
+            self.dim(dim)
+        art.clear = (lambda x: self.clear(x / k, dim)) if dim else None
+        s = self.screen
+        pygame.transform.smoothscale(self.base, s.get_size(), s)
+        # ami mozog, az már a kijelző valódi képpontjain
         for b in w.bombs:
-            self.art.bomb(v, b)
+            art.bomb(s, b, at(b.x, b.y))
         if self.guide and self.state in ("play", "intro", "net"):
             for p in w.players if self.state != "net" else filter(None, [self.session.me]):
                 if p.alive:
-                    self.draw_guide(p)
-        for p in w.players:
-            if p.alive:
-                self.art.light(v, p.x, p.y, 90, (26, 34, 30))
+                    self.draw_guide(p, pose[p], at)
         for t in sorted(w.tanks, key=lambda t: t.y):
-            self.art.tank(v, t, self.t, w.wet(t))
-        self.art.smoke(v, self.smoke)
-        for s in w.shells:
-            self.art.shell(v, s)
+            x, y, hull, aim, rolls = pose[t]
+            art.tank(s, t, at(x, y), hull, aim, rolls, self.t, w.wet(t))
+        if not dim:
+            art.smoke(s, self.smoke, k, dx, BAR + dy)
+        for b in w.shells:
+            art.shell(s, b, at(*self.shell_pos(b)))
         for x, y, _, _, life, full, col in self.parts:
-            k = life / full
+            u = life / full
             if col is None:
-                pygame.draw.circle(v, (255, 214, 150), (x, y), 98 * (1 - k * .6), 1 + int(10 * k))
+                art.dot(s, (255, 214, 150), *at(x, y), 98 * (1 - u * .6), 1 + 10 * u)
             else:
-                pygame.draw.circle(v, col, (x, y), 1 + 4 * k)
-        dx = dy = 0
-        if self.shake:
-            dx, dy = (random.uniform(-.5, .5) * self.shake for _ in "xy")
-        self.screen.fill(INK)
-        self.screen.blit(v, (dx, BAR + dy))
-        for x, y, _, s, col in self.texts:
-            self.text(s, 26, x, y + BAR - 24, col)
+                art.dot(s, col, *at(x, y), 1 + 4 * u)
+        for x, y, _, label, col in self.texts:
+            self.text(label, 26, x, y + BAR - 24, art.gloom(col, x * k))
+        art.clear = None
         if self.state == "intro":
             for p in w.players:
                 self.text(f"{p.slot + 1}. játékos", 24, p.x, p.y + BAR - 36, PLAYER[p.slot])
 
-    def draw_guide(self, p):
+    # ---- köztes helyzetek --------------------------------------------------------
+    # A játék 60 egyforma lépést tesz másodpercenként, a kép viszont a kijelző ütemében készül. A rajz ezért
+    # az utolsó két lépés között félúton (self.blend) mutat mindent, így a mozgás egyenletes marad.
+    def remember(self):
+        """Minden lépés előtt: hol tartanak most a szereplők."""
+        self.hulls = {t: self.hulls.get(t, t.hull) for t in self.world.tanks}
+        self.rolls = {t: self.rolls.get(t, (0.0, 0.0)) for t in self.world.tanks}
+        self.last = {t: (t.x, t.y, self.hulls[t], t.aim, self.rolls[t]) for t in self.world.tanks}
+        self.last.update({s: (s.x, s.y) for s in self.world.shells})
+
+    def follow_hulls(self):
+        """A rajzolt test tolatáskor nem pördül meg: a hull irányát vagy az ellentettjét követi, a közelebbit."""
+        self.hulls = {t: self.follow(self.hulls.get(t, t.hull), t.hull) for t in self.world.tanks}
+        for t, hull in self.hulls.items():
+            if t not in self.last:
+                continue
+            x, y, h, _, (left, right) = self.last[t]
+            dx, dy, size = t.x - x, t.y - y, 1.25 if t.kind == "tolgy" else 1
+            if math.hypot(dx, dy) < T:      # a kerekek a test irányában megtett úttal és a fordulással gördülnek
+                ahead, turn = (dx * math.cos(hull) + dy * math.sin(hull)) / size, adiff(hull, h) * 13
+                self.rolls[t] = left + (ahead + turn) / WHEEL, right + (ahead - turn) / WHEEL
+
+    @staticmethod
+    def follow(shown, hull):
+        return shown + (hull - shown + math.pi / 2) % math.pi - math.pi / 2
+
+    def pose(self, t):
+        """A tank rajzolandó helye, testének és tornyának iránya, bal és jobb kerekeinek elfordulása."""
+        hull = self.hulls.get(t, t.hull)
+        rolls = self.rolls.get(t, (0.0, 0.0))
+        x, y, h, a, old = self.last.get(t, (t.x, t.y, hull, t.aim, rolls))
+        if math.hypot(t.x - x, t.y - y) > T:        # áthelyezés, nem mozgás
+            return t.x, t.y, hull, t.aim, rolls
+        k = self.blend
+        return (x + (t.x - x) * k, y + (t.y - y) * k, h + adiff(hull, h) * k, a + adiff(t.aim, a) * k,
+                tuple(p + (q - p) * k for p, q in zip(old, rolls)))
+
+    def shell_pos(self, s):
+        # új vagy a hálózatról frissült lövedéknek nincs előző helye: a sebességéből számoljuk
+        x, y = self.last.get(s, (s.x - s.vx * DT, s.y - s.vy * DT))
+        return x + (s.x - x) * self.blend, y + (s.y - y) * self.blend
+
+    def draw_guide(self, p, pose, at):
         """Pontsor az utolsó visszapattanásig, és egy kicsit utána."""
-        pts, _ = self.world.trace(p.x, p.y, p.aim, p.spec.bounces)
+        pts, _ = self.world.trace(pose[0], pose[1], pose[3], p.spec.bounces)
         budget, off = 1000.0, 34.0
         for n, (a, b) in enumerate(zip(pts, pts[1:])):
             d = math.hypot(b[0] - a[0], b[1] - a[1])
@@ -447,24 +516,33 @@ class Game(Online, UI):
                 budget = min(budget, 150)
             while d and off < min(d, budget):
                 k = off / d
-                pygame.draw.circle(self.view, GOLD if n else PLAYER[p.slot],
-                                   (a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k), 2)
+                self.art.dot(self.screen, GOLD if n else PLAYER[p.slot],
+                             *at(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k), 2)
                 off += 18
             budget -= d
             if budget <= 0:
                 break
 
     def run(self):
-        left, alive = 0.0, True
+        left, alive, then = 0.0, True, time.perf_counter()
+        # a képek ütemét a kijelző adja; a felső korlát csak akkor számít, ha az nem várakoztat
+        cap = max([60, *pygame.display.get_desktop_refresh_rates()]) + 10
         while alive:
-            left = min(left + self.clock.tick(60) / 1000, .1)
+            self.clock.tick(cap)
+            now = time.perf_counter()
+            left, then = min(left + now - then, .1), now
             for e in pygame.event.get():
+                if hasattr(e, "pos") and e.type in (pygame.MOUSEMOTION, pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP):
+                    e = pygame.event.Event(e.type, {**e.dict, "pos": self.to_canvas(e.pos)})
                 alive = alive and self.event(e)
             while left >= DT:
+                self.remember()
                 self.update()
+                self.follow_hulls()
                 left -= DT
+            self.blend = left / DT
             self.draw()
-            pygame.display.flip()
+            self.present()
         self.close_online()
         pygame.quit()
 

@@ -30,22 +30,123 @@ class UI:
         self.hot = []                   # kattintható gombok: (téglalap, billentyűkód)
         self.slide = [0.0] * MENU          # a menügombok kicsúszása
         self.shown = [0.0, 0.0]         # pörgő pontszám
-        self.scan = pygame.Surface(SIZE, pygame.SRCALPHA)
-        for y in range(0, SIZE[1], 4):
-            pygame.draw.line(self.scan, (0, 0, 0, 34), (0, y), (SIZE[0], y))
-        self.veil = pygame.Surface(SIZE, pygame.SRCALPHA)
-        for x in range(SIZE[0]):        # balról jobbra világosodó sötétítés a menühöz
-            self.veil.fill((*DARK, int(242 - 150 * (x / SIZE[0]) ** 1.5)), (x, 0, 1, SIZE[1]))
+        self.k, self.origin = 0.0, (0, 0)       # nagyítás és a kép bal felső sarka az ablakban
+        # a játéktér a fix, SIZE méretű képen; alfacsatorna nélkül, mert az ablaké elrontaná a feliratok keverését
+        self.base = pygame.Surface(SIZE, 0, 32, (0xff0000, 0xff00, 0xff, 0))
+        self.screen = None              # a vászon a kijelző valódi képpontjaival
+        self.veils = {}                 # a menük mögötti sötétítés
+
+    # ---- vászon --------------------------------------------------------------
+    # Minden koordináta a SIZE méretű logikai képre vonatkozik. A felirat és a felület viszont a kijelző
+    # valódi képpontjain készül, ezért bármilyen ablakméretnél és képaránynál éles marad.
+    def begin_frame(self):
+        """Az ablakba férő legnagyobb, arányos vászon; a maradék fekete sáv."""
+        win = self.window.get_surface()
+        ww, wh = win.get_size()
+        k = min(ww / SIZE[0], wh / SIZE[1])
+        r = pygame.Rect(0, 0, min(ww, round(SIZE[0] * k)), min(wh, round(SIZE[1] * k)))
+        r.topleft = (ww - r.w) // 2, (wh - r.h) // 2
+        if k != self.k:
+            self.k = k
+            self.fonts, self.labels, self.boxes = {}, {}, {}
+            self.art.set_scale(k)
+        for bar in ((0, 0, ww, r.y), (0, r.bottom, ww, wh - r.bottom), (0, 0, r.x, wh), (r.right, 0, ww - r.right, wh)):
+            win.fill((0, 0, 0), bar)
+        if self.screen is None or self.screen.get_size() != r.size:
+            self.screen = pygame.Surface(r.size, 0, self.base)
+        self.origin = r.topleft
+
+    def present(self):
+        """A kész vászon kirakása az ablakba."""
+        self.window.get_surface().blit(self.screen, self.origin)
+        self.window.flip()
+
+    def to_canvas(self, pos):
+        """Az ablakon belüli egérhely a logikai képen."""
+        if not self.k:
+            return pos
+        dpi = self.window.get_surface().get_width() / self.window.size[0]
+        return tuple((p * dpi - o) / self.k for p, o in zip(pos, self.origin))
+
+    def mouse(self):
+        return self.to_canvas(pygame.mouse.get_pos())
+
+    def fill(self, col, x, y, w, h, flags=0):
+        """Téglalap egész képpontra igazított élekkel."""
+        a, b = round(x * self.k), round(y * self.k)
+        self.screen.fill(col, (a, b, max(1, round((x + w) * self.k) - a), max(1, round((y + h) * self.k) - b)), flags)
+
+    def shape(self, key, x, y, w, h, paint, rim=None):
+        """Élsimított alakzat: nagyban rajzolja, lekicsinyíti, és megőrzi. paint(felület, p, q): p(x, y) a pont, q a lépték.
+        rim: a szélső szín, ha végig egyforma; így a kirakás feleannyi idő."""
+        pad = math.ceil(2 * self.k)
+        if key not in self.boxes:
+            if len(self.boxes) > 300:
+                self.boxes.clear()
+            n = 2 if self.k >= 2 else 4
+            size = math.ceil(w * self.k) + 2 * pad, math.ceil(h * self.k) + 2 * pad
+            s, q = pygame.Surface((size[0] * n, size[1] * n), pygame.SRCALPHA), self.k * n
+            if rim:
+                s.fill((*rim, 0))
+            paint(s, lambda a, b: (a * q + pad * n, b * q + pad * n), q)
+            # a kicsinyítés sötét szegélyt húzna az élek köré: ez ellen véd a rim háttérszín vagy az előszorzott alfa
+            self.boxes[key] = pygame.transform.smoothscale(s if rim else s.premul_alpha(), size)
+        self.screen.blit(self.boxes[key], (round(x * self.k) - pad, round(y * self.k) - pad),
+                         special_flags=0 if rim else pygame.BLEND_PREMULTIPLIED)
+
+    def poly(self, pts, col):
+        x, y = min(p[0] for p in pts), min(p[1] for p in pts)
+        q = tuple((round(a - x, 2), round(b - y, 2)) for a, b in pts)
+        self.shape(("poly", q, col), x, y, max(p[0] for p in q), max(p[1] for p in q),
+                   lambda s, p, _: pygame.draw.polygon(s, col, [p(*c) for c in q]), col)
+
+    def disc(self, x, y, r, col, width=0):
+        """Kör, vagy width vastag gyűrű."""
+        self.shape(("disc", r, col, width), x - r, y - r, 2 * r, 2 * r,
+                   lambda s, p, q: pygame.draw.circle(s, col, p(r, r), r * q, round(width * q)), col)
+
+    def rounded(self, x, y, w, h, r, col, edge=None, width=1):
+        """Lekerekített téglalap, belső szegéllyel."""
+        def paint(s, p, q):
+            box = pygame.Rect(p(0, 0), (round(w * q), round(h * q)))
+            pygame.draw.rect(s, col, box, border_radius=round(r * q))
+            if edge:
+                pygame.draw.rect(s, edge, box, max(1, round(width * q)), border_radius=round(r * q))
+        self.shape(("rounded", w, h, r, col, edge, width), x, y, w, h, paint, edge or col)
+
+    def dim(self, times):
+        """Balról jobbra világosodó sötétítés és letapogatási csíkok a menük mögötti játéktéren."""
+        if times not in self.veils:
+            s = pygame.Surface(SIZE, pygame.SRCALPHA)
+            for x in range(SIZE[0]):
+                clear = self.clear(x, times)
+                for y in range(4):
+                    k = clear * (1 - 34 / 255 * (y == 0))
+                    s.set_at((x, y), (*(int(c * (1 - 34 / 255 * (y == 0))) for c in DARK), round(255 * (1 - k))))
+            for y in range(4, SIZE[1], 4):
+                s.blit(s, (0, y), (0, 0, SIZE[0], 4), special_flags=pygame.BLEND_RGBA_MAX)
+            self.veils[times] = s
+        self.base.blit(self.veils[times], (0, 0))
+
+    @staticmethod
+    def clear(x, times):
+        """A sötétítés ekkora része hagyja meg a színeket az x oszlopban (0–1)."""
+        u = min(1, max(0, x / SIZE[0]))
+        return (1 - int(242 - 150 * u ** 1.5) / 255) ** times if times else 1.0
 
     # ---- építőelemek ---------------------------------------------------------
     def font(self, size, face):
+        """A betűkészlet a valódi képpontméretben, és a nagybetűk közepe."""
         if (size, face) not in self.fonts:
-            f = pygame.font.Font(self.paths[face], size)
+            f = pygame.font.Font(self.paths[face], max(1, round(size * self.k)))
             img = f.render("H", True, CREAM)
             box = img.get_bounding_rect()
             # törzsszöveg: a nagybetűk közepe a kép tetejétől; cím (csupa nagybetű): a betűmagasság fele
             self.fonts[size, face] = f, box.height / 2 if face == "title" else box.centery
         return self.fonts[size, face]
+
+    def width(self, s, size, face="body"):
+        return self.font(size, face)[0].size(s)[0] / self.k
 
     def text(self, s, size, x, y, col=CREAM, align="center", face="body", shadow=True):
         """Szöveg úgy, hogy a nagybetűk függőleges közepe y-ra essen. Visszaadja a szélességét."""
@@ -59,56 +160,49 @@ class UI:
                 # az ékezet eltolhatja a címbetűket, ezért ott a betűk tényleges aljához igazítunk
                 self.labels[key] = img, img.get_bounding_rect().bottom - mid if face == "title" else mid
             img, middle = self.labels[key]
-            left = x - {"left": 0, "center": img.get_width() / 2, "right": img.get_width()}[align]
-            self.screen.blit(img, (left + d, y - middle + d))
-        return img.get_width()
+            left = (x + d) * self.k - {"left": 0, "center": img.get_width() / 2, "right": img.get_width()}[align]
+            self.screen.blit(img, (round(left), round((y + d) * self.k - middle)))
+        return img.get_width() / self.k
 
     def slab(self, x, y, w, h, col, edge=None, alpha=255, skew=None):
         """Ferde oldalú panel, balról jobbra sötétedő kitöltéssel."""
         skew = int(h * .3) if skew is None else skew
-        key = (w, h, col, edge, alpha, skew)
-        if key not in self.boxes:
-            if len(self.boxes) > 200:
-                self.boxes.clear()
-            s = pygame.Surface((w + skew + 2, h + 2), pygame.SRCALPHA)
-            q = [(skew, 0), (w + skew, 0), (w, h), (0, h)]
-            for i in range(h + 1):
-                off = skew * (1 - i / h)
-                pygame.draw.line(s, (*mix(col, DARK, .45 * i / h), alpha), (off, i), (off + w, i))
+
+        def paint(s, p, q):
+            rows = round(h * q)
+            for i in range(rows):
+                u = i / rows
+                a, b = p(skew * (1 - u), 0)
+                pygame.draw.line(s, (*mix(col, DARK, .45 * u), alpha), (a, b + i), (a + w * q, b + i))
             if edge:
-                pygame.draw.aalines(s, edge, True, q)
-                pygame.draw.lines(s, edge, True, q, 2)
-            self.boxes[key] = s
-        self.screen.blit(self.boxes[key], (x, y))
+                pts = [p(skew, 0), p(w + skew, 0), p(w, h), p(0, h)]
+                pygame.draw.lines(s, edge, True, pts, round(2 * q))
+                for c in pts:
+                    pygame.draw.circle(s, edge, c, q)
+        self.shape(("slab", w, h, col, edge, alpha, skew), x, y, w + skew, h, paint, edge or col)
 
     def neon(self, x1, x2, y, col, width=2):
         """Fénylő vízszintes vonal."""
         for k in range(8, 0, -2):
-            glow = pygame.Surface((x2 - x1, k * 2 + width))
-            glow.fill(mix((0, 0, 0), col, .07))
-            self.screen.blit(glow, (x1, y - k), special_flags=pygame.BLEND_RGB_ADD)
-        pygame.draw.rect(self.screen, col, (x1, y, x2 - x1, width))
+            self.fill(mix((0, 0, 0), col, .07), x1, y - k, x2 - x1, k * 2 + width, pygame.BLEND_RGB_ADD)
+        self.fill(col, x1, y, x2 - x1, width)
 
     def icon(self, kind, slot, x, y, scale, alive=True):
-        key = ("icon", kind, slot, scale, alive)
-        if key not in self.boxes:
-            col = color_of(Tank(kind, 0, 0, 0 if kind == "player" else 1, slot=slot))
-            s = pygame.Surface((90, 90), pygame.SRCALPHA)
-            for part in ("hull", "turret"):
-                img = self.art.sprite(part, kind, col, -math.pi / 2)
-                s.blit(img, img.get_rect(center=(45, 45)))
+        col, r = color_of(Tank(kind, 0, 0, 0 if kind == "player" else 1, slot=slot)), 45 * scale
+
+        def paint(s, p, q):
+            img = self.art.portrait(kind, col)
             if not alive:
-                s.fill((70, 76, 100, 110), special_flags=pygame.BLEND_RGBA_MULT)
-            self.boxes[key] = pygame.transform.smoothscale_by(s, scale)
-        img = self.boxes[key]
-        self.screen.blit(img, img.get_rect(center=(x, y)))
+                img.fill((70, 76, 100, 110), special_flags=pygame.BLEND_RGBA_MULT)
+            img = pygame.transform.smoothscale(img, (round(2 * r * q),) * 2)
+            s.blit(img, p(0, 0))
+        self.shape(("icon", kind, slot, scale, alive), x - r, y - r, 2 * r, 2 * r, paint)
 
     def keycap(self, label, x, y, col):
         """Billentyű- vagy egérgomb-rajz; visszaadja a jobb szélét."""
-        w = max(30, self.font(20, "body")[0].size(label)[0] + 18)
-        pygame.draw.rect(self.screen, mix(col, DARK, .65), (x, y - 13, w, 30), border_radius=6)
-        pygame.draw.rect(self.screen, STEEL, (x, y - 15, w, 28), border_radius=6)
-        pygame.draw.rect(self.screen, col, (x, y - 15, w, 28), 1, border_radius=6)
+        w = max(30, round(self.width(label, 20)) + 18)
+        self.rounded(x, y - 13, w, 30, 6, mix(col, DARK, .65))
+        self.rounded(x, y - 15, w, 28, 6, STEEL, col)
         self.text(label, 20, x + w / 2, y - 1, shadow=False)
         return x + w + 6
 
@@ -134,17 +228,17 @@ class UI:
         bombs = p.spec.bombs - sum(b.owner is p for b in w.bombs)
         for i in range(p.spec.max_shells):
             q = [(x + i * 13 + 4, y - 6), (x + i * 13 + 13, y - 6), (x + i * 13 + 9, y + 6), (x + i * 13, y + 6)]
-            pygame.draw.polygon(self.screen, col if p.alive and i < shells else STEEL, q)
+            self.poly(q, col if p.alive and i < shells else STEEL)
         for i in range(p.spec.bombs):
-            c = (x + 80 + i * 17, y)
-            pygame.draw.circle(self.screen, GOLD if p.alive and i < bombs else STEEL, c, 6)
-            pygame.draw.circle(self.screen, DARK, c, 2)
+            self.disc(x + 80 + i * 17, y, 6, GOLD if p.alive and i < bombs else STEEL)
+            self.disc(x + 80 + i * 17, y, 2, DARK)
 
     def bar_base(self):
-        s = self.screen
-        s.fill(DARK, (0, 0, SIZE[0], BAR))
-        for x in range(-BAR, SIZE[0], 14):      # ferde szövetminta
-            pygame.draw.line(s, (18, 21, 36), (x, BAR), (x + BAR, 0), 3)
+        def paint(s, p, q):
+            for x in range(-BAR, SIZE[0], 14):      # ferde szövetminta
+                pygame.draw.polygon(s, (18, 21, 36), [p(x - 2, BAR), p(x + 2, BAR), p(x + BAR + 2, 0), p(x + BAR - 2, 0)])
+        self.fill(DARK, 0, 0, SIZE[0], BAR)
+        self.shape("bar", 0, 0, SIZE[0], BAR, paint)
 
     def draw_bar(self):
         self.bar_base()
@@ -183,15 +277,15 @@ class UI:
     # ---- üzenetek -------------------------------------------------------------------
     def panel(self, title, *lines, col=CREAM, tag="", keys=()):
         """Középre csúszó ferde panel. keys: (billentyű, felirat, billentyűkód) gombok az aljára."""
-        s, cx = self.screen, SIZE[0] // 2
+        cx = SIZE[0] // 2
         h = 132 + 34 * len(lines) + (58 if keys else 0)
         y = BAR + (SIZE[1] - BAR - h) // 2
-        shade = pygame.Surface((SIZE[0], h + 24), pygame.SRCALPHA)
-        shade.fill((*DARK, 190))
-        s.blit(shade, (0, y - 12))
+        # 75%-os sötétítés: szorzás, majd hozzáadás (nagy felületen gyorsabb az átlátszó képnél)
+        self.fill((65, 65, 65), 0, y - 12, SIZE[0], h + 24, pygame.BLEND_RGB_MULT)
+        self.fill(mix((0, 0, 0), DARK, .75), 0, y - 12, SIZE[0], h + 24, pygame.BLEND_RGB_ADD)
         self.neon(0, SIZE[0], y - 12, col)
         self.neon(0, SIZE[0], y + h + 10, col)
-        wide = max([760] + [self.font(25, "body")[0].size(t)[0] + 130 for t in lines])
+        wide = max([760] + [round(self.width(t, 25)) + 130 for t in lines])
         self.slab(cx - wide // 2 - 20, y, wide, h, (24, 28, 46), col, 240, 40)
         if tag:
             self.slab(cx - wide // 2 + 40, y - 14, 170, 28, col)
@@ -204,14 +298,13 @@ class UI:
 
     def draw_buttons(self, keys, cx, y, col):
         """Kattintható gombok; a helyüket a self.hot őrzi az egérkezeléshez."""
-        size = lambda t: self.font(20, "body")[0].size(t)[0]
+        size = lambda t: round(self.width(t, 20))
         widths = [max(30, size(k) + 18) + size(v) + 34 for k, v, _ in keys]
         x = int(cx - (sum(widths) + 18 * (len(keys) - 1)) / 2)
         for (label, text, code), w in zip(keys, widths):
             r = pygame.Rect(x, y - 21, w, 42)
-            on = r.collidepoint(pygame.mouse.get_pos())
-            pygame.draw.rect(self.screen, mix(col, DARK, .6 if on else .85), r, border_radius=9)
-            pygame.draw.rect(self.screen, col if on else mix(col, DARK, .5), r, 2, border_radius=9)
+            on = r.collidepoint(self.mouse())
+            self.rounded(*r, 9, mix(col, DARK, .6 if on else .85), col if on else mix(col, DARK, .5), 2)
             right = self.keycap(label, x + 11, y + 1, col)
             self.text(text, 20, right + 2, y, CREAM if on else DIM, "left")
             self.hot.append((r, code))
@@ -226,17 +319,14 @@ class UI:
         return pygame.Rect(64, 316 + i * 70, 400, 56)
 
     def draw_menu(self):
-        s = self.screen
-        self.draw_world()
-        s.blit(self.veil, (0, 0))
-        s.blit(self.scan, (0, 0))
+        self.draw_world(1)
         self.title("GELLERT", 190, 64, 138, "left")
         # a cím alatt végigfutó, a széleken visszapattanó lövés
         self.neon(64, 620, 232, mix(GOLD, DARK, .45))
         u = (self.t * .45) % 2
         x = 64 + 556 * abs(u - 1)
-        self.art.light(s, x, 233, 40, GOLD)
-        pygame.draw.circle(s, CREAM, (x, 233), 5)
+        self.art.light(self.screen, round(x * self.k), round(233 * self.k), round(40 * self.k), GOLD)
+        self.disc(x, 233, 5, CREAM)
         self.text("•  •  •  •  •  •  •  •  •  •  •  •  •  •  •  •  •  •  •  •  •  •  •  •  •  •  •  •", 22, 66, 262, CREAM, "left")
 
         lv = get_level(self.start)
@@ -257,8 +347,7 @@ class UI:
             if i == 3:
                 for d in (-1, 1):
                     cx = x + (318 if d < 0 else 356)
-                    pygame.draw.polygon(s, ink, [(cx + 7 * d, r.centery), (cx - 5 * d, r.centery - 9),
-                                                 (cx - 5 * d, r.centery + 9)])
+                    self.poly([(cx + 7 * d, r.centery), (cx - 5 * d, r.centery - 9), (cx - 5 * d, r.centery + 9)], ink)
 
         self.card(660, 300, 0, [("Mozgás", ["WASD"], ["jobb gomb"]), ("Célzás", ["egér"], []),
                                 ("Lövés", ["bal gomb"], ["szóköz"]), ("Magbomba", ["középső gomb"], ["E"])])
@@ -276,7 +365,7 @@ class UI:
 
     def footer(self, *keys):
         """Gyorsgombok a képernyő alján."""
-        self.screen.fill(DARK, (0, SIZE[1] - 46, SIZE[0], 46))
+        self.fill(DARK, 0, SIZE[1] - 46, SIZE[0], 46)
         self.neon(0, SIZE[0], SIZE[1] - 48, MINT)
         x = 64
         for k, v in keys:
@@ -304,6 +393,7 @@ class UI:
     # ---- állapotok ---------------------------------------------------------------------
     def draw(self):
         self.hot = []
+        self.begin_frame()
         if self.state == "menu":
             self.draw_menu()
             pygame.mouse.set_visible(True)
@@ -341,8 +431,8 @@ class UI:
             self.crosshair(PLAYER[0])
 
     def crosshair(self, col):
-        x, y = pygame.mouse.get_pos()
-        pygame.draw.circle(self.screen, INK, (x, y), 13, 5)
-        pygame.draw.circle(self.screen, col, (x, y), 12, 2)
-        pygame.draw.circle(self.screen, CREAM, (x, y), 2)
+        x, y = self.mouse()
+        self.disc(x, y, 13, INK, 5)
+        self.disc(x, y, 12, col, 2)
+        self.disc(x, y, 2, CREAM)
 

@@ -16,7 +16,9 @@ COLORS = dict(csira=(150, 200, 92), tovis=(226, 92, 112), inda=(64, 168, 130), s
               kereg=(168, 172, 180), szitakoto=(92, 176, 236), tolgy=(190, 96, 58))
 PLAYER = [MINT, PLUM, (255, 136, 96), (104, 168, 255)]     # a 3. és 4. csak hálózaton
 TRACK = (22, 10, 10, 150)    # a keréknyom színe és kezdeti erőssége
-SS = 4                      # túlmintavételezés
+WHEEL = 4.6                 # a gömbkerekek sugara
+TREADS, ROLL = 3, 12        # futófelületi csíkok egy keréken, és ennyi képből áll egy csíknyi gördülés
+SS = 8                      # túlmintavételezés
 
 
 def mix(a, b, k):
@@ -30,6 +32,8 @@ def color_of(t):
 class Art:
     def __init__(self):
         self.cache, self.static, self.key = {}, None, None
+        self.k, self.bases, self.clouds = 1.0, {}, {}
+        self.clear = None           # a menük mögötti sötétítés: x -> mennyi marad a színekből
         self.glows, self.puffs, self.floor = {}, {}, None
         self.clear_tracks()
 
@@ -139,24 +143,76 @@ class Art:
     def _canvas(self):
         return pygame.Surface((64 * SS, 64 * SS), pygame.SRCALPHA)
 
-    def sprite(self, part, kind, col, angle, flash=False):
-        step = int(round(math.degrees(-angle) / 4)) % 90
-        key = (part, kind, col, step, flash)
-        if key not in self.cache:
-            base = (self._hull if part == "hull" else self._turret)(kind, (255, 255, 255) if flash else col)
+    def set_scale(self, k):
+        """k: hány valódi képpont jut egy logikai képpontra; a szereplők ekkora felbontásban készülnek."""
+        if k != self.k:
+            self.k = k
+            self.cache, self.bases, self.clouds = {}, {}, {}
+
+    def sprite(self, part, kind, col, angle, flash=False, roll=0.0):
+        """Elforgatott alkatrész valódi képpontokban, előszorzott alfával, félfokos lépésekben. roll: a kerekek elfordulása (rad).
+        Visszaadja a képet és a bal felső sarkát a tank közepéhez képest."""
+        step = round(math.degrees(-angle) * 2) % 720
+        phase = round(roll * TREADS * ROLL / math.tau) % ROLL if part == "wheels" else 0
+        key = (part, kind, col, flash, phase)
+        if (key, step) not in self.cache:
+            if key not in self.bases:
+                tint = (255, 255, 255) if flash else col
+                base = self._turret(kind, tint) if part == "turret" else self._canvas()
+                if part == "hull":
+                    self._body(base, tint)
+                elif part == "wheels":
+                    self._wheels(base, tint, 13, phase * math.tau / TREADS / ROLL)
+                size = round(128 * self.k * (1.25 if kind == "tolgy" else 1))
+                base = pygame.transform.smoothscale(base.premul_alpha(), (size, size))
+                box = base.get_bounding_rect()      # csak a kitöltött részt forgatjuk, az jóval gyorsabb
+                self.bases[key] = base.subsurface(box).copy(), (box.x + box.w / 2 - size / 2) / 2, \
+                    (box.y + box.h / 2 - size / 2) / 2
+            if len(self.cache) >= 500:              # a legrégebbi kép helyére
+                del self.cache[next(iter(self.cache))]
+            base, x, y = self.bases[key]
+            img, c, s = pygame.transform.rotozoom(base, step / 2, .5), math.cos(angle), math.sin(angle)
+            self.cache[key, step] = (img, x * c - y * s - img.get_width() / 2, x * s + y * c - img.get_height() / 2)
+        return self.cache[key, step]
+
+    def portrait(self, kind, col):
+        """Felfelé néző tank a felület ikonjaihoz: 90x90-es kép SS-szeres méretben."""
+        out = pygame.Surface((90 * SS, 90 * SS), pygame.SRCALPHA)
+        for draw in (self._hull, self._turret):
+            img = pygame.transform.rotate(draw(kind, col), 90)
             if kind == "tolgy":
-                base = pygame.transform.smoothscale_by(base, 1.25)
-            self.cache[key] = pygame.transform.rotozoom(base, step * 4, 1 / SS)
-        return self.cache[key]
+                img = pygame.transform.smoothscale_by(img, 1.25)
+            out.blit(img, img.get_rect(center=(45 * SS, 45 * SS)))
+        return out
 
     def _hull(self, kind, col):
-        s, c = self._canvas(), 32 * SS
+        s = self._canvas()
+        for y in (-13, 13):
+            self._wheels(s, col, y)
+        self._body(s, col)
+        return s
+
+    def _wheels(self, s, col, y, roll=0.0):
+        """Egy oldal három gömbkereke lánctalp helyett; a csíkok a gömb felületén fordulnak előre."""
+        c = 32 * SS
+        for x in (-10, 0, 10):
+            pygame.draw.circle(s, INK, (c + x * SS, c + y * SS), 6 * SS)
+            pygame.draw.circle(s, mix(col, INK, .68), (c + x * SS, c + y * SS), WHEEL * SS)
+            for i in range(TREADS):
+                a = (roll + i * math.tau / TREADS + math.pi) % math.tau - math.pi
+                lo, hi = max(a - .36, -math.pi / 2), min(a + .36, math.pi / 2)
+                if lo >= hi:                # a csík a kerék alján jár
+                    continue
+                arc = [n * math.pi / 12 for n in range(-6, 7)]
+                edge = [(math.sin(lo) * math.cos(f), math.sin(f)) for f in arc] + \
+                       [(math.sin(hi) * math.cos(f), math.sin(f)) for f in arc[::-1]]
+                pygame.draw.polygon(s, mix(col, INK, .15), [(c + (x + u * WHEEL) * SS, c + (y + v * WHEEL) * SS)
+                                                            for u, v in edge])
+
+    def _body(self, s, col):
+        c = 32 * SS
         p = lambda x, y: (c + x * SS, c + y * SS)
         dark = mix(col, INK, .6)
-        for x in (-10, 0, 10):          # hat gömbkerék lánctalp helyett
-            for y in (-13, 13):
-                pygame.draw.circle(s, INK, p(x, y), 6 * SS)
-                pygame.draw.circle(s, dark, p(x, y), 4 * SS)
         body = [(17, 0), (9, -12), (-11, -12), (-17, -5), (-17, 5), (-11, 12), (9, 12)]
         pygame.draw.polygon(s, INK, [p(x * 1.1, y * 1.1) for x, y in body])
         pygame.draw.polygon(s, mix(col, INK, .25), [p(*q) for q in body])
@@ -165,7 +221,6 @@ class Art:
         for x in (-8, 0):
             pygame.draw.line(s, dark, p(x, 0), p(x + 6, -8), SS)
             pygame.draw.line(s, dark, p(x, 0), p(x + 6, 8), SS)
-        return s
 
     def _turret(self, kind, col):
         s, c = self._canvas(), 32 * SS
@@ -363,59 +418,82 @@ class Art:
         pygame.draw.circle(s, (255, 168, 190), (x + 24, y + 17), 4)
 
     # ---- füst -------------------------------------------------------------------
-    def smoke(self, surf, puffs):
-        """puffs: [x, y, vx, vy, kor, élettartam, méret, szín]; tágul, közben elhalványul."""
+    def smoke(self, surf, puffs, k=1, ox=0, oy=0):
+        """puffs: [x, y, vx, vy, kor, élettartam, méret, szín]; tágul, közben elhalványul. k: nagyítás."""
         out = []
         for x, y, _, _, age, life, size, col in puffs:
-            k = age / life
-            r, a = int(size * (.55 + .9 * k)) + 1, int((1 - k) * 9)
+            u = age / life
+            r, a = int(size * (.55 + .9 * u)) + 1, int((1 - u) * 9)
             key = (r, a, col)
             if key not in self.puffs:
                 g = pygame.Surface((r * 2, r * 2), pygame.SRCALPHA)
+                g.fill((*col, 0))
                 for q in range(r, 0, -1):
                     pygame.draw.circle(g, (*col, int(a * 15 * min(1, 1.5 * (1 - q / (r + 1))))), (r, r), q)
                 self.puffs[key] = g
-            out.append((self.puffs[key], (x - r, y - r)))
+            img = self.puffs[key]
+            if k != 1:
+                if key not in self.clouds:
+                    self.clouds[key] = pygame.transform.smoothscale_by(img, k)
+                img = self.clouds[key]
+            out.append((img, (round((x + ox - r) * k), round((y + oy - r) * k))))
         surf.blits(out, False)
 
     # ---- szereplők ----------------------------------------------------------------
-    def tank(self, surf, t, time, wet=False):
-        col, flash = color_of(t), t.flash > 0
+    # Ezek már a kijelző képpontjaira rajzolnak: pos a képernyőhely, a méreteket self.k szorozza.
+    def gloom(self, col, x):
+        return mix(INK, col, round(self.clear(x) * 16) / 16) if self.clear else col
+
+    def dot(self, surf, col, x, y, r, width=0):
+        pygame.draw.aacircle(surf, self.gloom(col, x), (round(x), round(y)), max(1, r * self.k),
+                             max(1, round(width * self.k)) if width else 0)
+
+    def tank(self, surf, t, pos, hull, aim, rolls, time, wet=False):
+        (x, y), k, col, flash = pos, self.k, color_of(t), t.flash > 0
         if wet:         # árnyék helyett táguló vízgyűrűk
-            for k in (0, .5):
-                q = (time * .8 + k) % 1
-                pygame.draw.circle(surf, mix((120, 184, 206), (20, 72, 108), q), (t.x, t.y), t.radius + 2 + 11 * q, 2)
+            for d in (0, .5):
+                q = (time * .8 + d) % 1
+                self.dot(surf, mix((120, 184, 206), (20, 72, 108), q), x, y, t.radius + 2 + 11 * q, 2)
         else:
-            pygame.draw.circle(surf, (34, 20, 22), (t.x + 4, t.y + 6), t.radius)
-        hull = self.sprite("hull", t.kind, col, t.hull, flash)
-        surf.blit(hull, hull.get_rect(center=(t.x, t.y)))
+            self.dot(surf, (34, 20, 22), x + 4 * k, y + 6 * k, t.radius)
+
+        def put(part, x, y):
+            img, left, top = part
+            if self.clear:
+                img = img.copy()
+                img.fill((round(255 * self.clear(x)),) * 3, special_flags=pygame.BLEND_RGB_MULT)
+            surf.blit(img, (round(x + left), round(y + top)),
+                      special_flags=pygame.BLEND_PREMULTIPLIED)
+        # a bal oldali kerekek a jobb oldaliak félfordulattal, ezért ott a gördülés iránya is fordított
+        put(self.sprite("wheels", t.kind, col, hull + math.pi, flash, -rolls[0]), x, y)
+        put(self.sprite("wheels", t.kind, col, hull, flash, rolls[1]), x, y)
+        put(self.sprite("hull", t.kind, col, hull, flash), x, y)
         if t.kind == "tolgy" and t.burst < 1:   # figyelmeztetés a körkörös lövés előtt
-            pygame.draw.circle(surf, GOLD, (t.x, t.y), 26 + t.burst * 40, 3)
-        tur = self.sprite("turret", t.kind, col, t.aim, flash)
-        k = t.recoil * 4
-        surf.blit(tur, tur.get_rect(center=(t.x - math.cos(t.aim) * k, t.y - math.sin(t.aim) * k)))
+            self.dot(surf, GOLD, x, y, 26 + t.burst * 40, 3)
+        back = t.recoil * 4 * k
+        put(self.sprite("turret", t.kind, col, aim, flash), x - math.cos(aim) * back, y - math.sin(aim) * back)
         if t.spec.hp > 1:
             for i in range(t.spec.hp):
-                pygame.draw.circle(surf, GOLD if i < t.hp else (60, 60, 76),
-                                   (t.x - 25 + i * 10, t.y - 38), 4)
+                self.dot(surf, GOLD if i < t.hp else (60, 60, 76), x + (i * 10 - 25) * k, y - 38 * k, 4)
 
-    def shell(self, surf, s):
-        col = GOLD if s.charged else CREAM
+    def shell(self, surf, s, pos):
+        (x, y), k = pos, self.k
+        col = self.gloom(GOLD if s.charged else CREAM, x)
         v = math.hypot(s.vx, s.vy)
-        ux, uy = s.vx / v, s.vy / v
-        self.light(surf, s.x, s.y, 22 if s.charged else 14, mix((0, 0, 0), col, .7))
-        pygame.draw.line(surf, mix(col, INK, .45), (s.x - ux * 14, s.y - uy * 14), (s.x, s.y), 3)
-        pygame.draw.circle(surf, color_of(s.owner), (s.x, s.y), 6)
-        pygame.draw.circle(surf, col, (s.x, s.y), 4)
+        ux, uy = s.vx / v * 14 * k, s.vy / v * 14 * k
+        self.light(surf, round(x), round(y), round((22 if s.charged else 14) * k), mix((0, 0, 0), col, .7))
+        pygame.draw.line(surf, mix(col, INK, .45), (x - ux, y - uy), (x, y), max(1, round(3 * k)))
+        self.dot(surf, color_of(s.owner), x, y, 6)
+        self.dot(surf, GOLD if s.charged else CREAM, x, y, 4)
 
-    def bomb(self, surf, b):
-        left = FUSE - b.age
+    def bomb(self, surf, b, pos):
+        (x, y), k, left = pos, self.k, FUSE - b.age
         on = left < 2 and int(left * 8) % 2
         col = color_of(b.owner)
         if left < 2:
-            pygame.draw.circle(surf, (190, 90, 80), (b.x, b.y), BLAST, 1)
-        for k in range(5):
-            a = k * 1.257 + b.age * .4
-            pygame.draw.circle(surf, mix(col, INK, .3), (b.x + 8 * math.cos(a), b.y + 8 * math.sin(a)), 5)
-        pygame.draw.circle(surf, INK, (b.x, b.y), 9)
-        pygame.draw.circle(surf, (255, 110, 90) if on else col, (b.x, b.y), 6)
+            self.dot(surf, (190, 90, 80), x, y, BLAST, 1)
+        for i in range(5):
+            a = i * 1.257 + b.age * .4
+            self.dot(surf, mix(col, INK, .3), x + 8 * k * math.cos(a), y + 8 * k * math.sin(a), 5)
+        self.dot(surf, INK, x, y, 9)
+        self.dot(surf, (255, 110, 90) if on else col, x, y, 6)

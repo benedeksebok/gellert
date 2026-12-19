@@ -219,11 +219,7 @@ class Online:
             self.draw_match()
             return
         pygame.mouse.set_visible(True)
-        s = self.screen
-        self.draw_world()
-        s.blit(self.veil, (0, 0))
-        s.blit(self.veil, (0, 0))
-        s.blit(self.scan, (0, 0))
+        self.draw_world(2)
         self.title("HÁLÓZATI JÁTÉK", 96, 64, 92, "left")
         self.neon(64, 620, 152, mix(GOLD, DARK, .45))
         if self.state == "browse":
@@ -243,14 +239,14 @@ class Online:
             return
         self.slab(r.x, r.y, r.w, r.h, (22, 26, 42), MINT if on else (70, 80, 112))
         self.text(label, 18, r.x + 36, r.centery, MINT if on else DIM, "left")
-        x, f = r.x + 130, self.font(24, "body")[0]
-        while value and f.size(value)[0] > r.right - x - 24:    # hosszú címnek a vége látsszon
+        x = r.x + 130
+        while value and self.width(value, 24) > r.right - x - 24:    # hosszú címnek a vége látsszon
             value = value[1:]
         w = self.text(value, 24, x, r.centery, CREAM, "left") if value else 0
         if not value and not on:
             self.text(hint, 20, x, r.centery, DIM, "left")
         if on and self.t % 1 < .55:
-            self.screen.fill(CREAM, (x + w + 3, r.centery - 13, 2, 26))
+            self.fill(CREAM, x + w + 3, r.centery - 13, 2, 26)
 
     def draw_browse(self):
         self.text("ÚJ JÁTSZMA INDÍTÁSA", 18, 68, 210, GOLD, "left")
@@ -334,9 +330,9 @@ class Online:
             name = s.names[p.slot] or "kilépett"
             self.text(name, 17, x + 30, mid - 13, col if p.alive else DIM, "left")
             for i in range(GOAL):               # nyert körök
-                c = (x + 32 + i * 14, mid + 12)
-                pygame.draw.circle(self.screen, GOLD if i < s.wins[p.slot] else DARK, c, 5)
-                pygame.draw.circle(self.screen, GOLD if i < s.wins[p.slot] else DIM, c, 5, 1)
+                won = i < s.wins[p.slot]
+                self.disc(x + 32 + i * 14, mid + 12, 5, GOLD if won else DARK)
+                self.disc(x + 32 + i * 14, mid + 12, 5, GOLD if won else DIM, 1)
             self.draw_ammo(p, x + 106, mid + 12)
         self.neon(0, SIZE[0], BAR - 4, MINT)
 

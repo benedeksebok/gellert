@@ -2,7 +2,7 @@
 
 Felülnézetes, pattogós tankcsata egy elhagyott, éjszakai üvegházban, sötét parkettán és rönkfalak között. Python és pygame-ce, külső kép- és hangfájlok nélkül.
 
-    pip install pygame-ce
+    pip install "pygame-ce>=2.5.2"
     python3 main.py
 
 ## Képernyőképek
