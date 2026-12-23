@@ -1,66 +1,66 @@
 # Gellert
 
-[Letöltés Windows-ra és Mac-re](https://github.com/benedeksebok/gellert/releases)
+[Download for Windows and Mac](https://github.com/benedeksebok/gellert/releases)
 
 
-Felülnézetes, pattogós tankcsata egy elhagyott, éjszakai üvegházban, sötét parkettán és rönkfalak között. Python és pygame-ce, külső kép- és hangfájlok nélkül.
+A top-down tank battle with bouncing shots, set in an abandoned greenhouse at night, on dark parquet between log walls. Made with Python and pygame-ce, without any external image or sound files.
 
     pip install "pygame-ce>=2.5.2"
     python3 main.py
 
-## Képernyőképek
+## Screenshots
 
-**Főmenü**
+**Main menu**
 
-![A Gellert főmenüje a két játékos irányításával és a rekorddal](screenshots/Gellert%20screenshot%20001.png)
+![Gellert's main menu with the controls for both players and the high score](screenshots/Gellert%20screenshot%20001.png)
 
-**Játék közben: a célzóvonal két falról pattan vissza**
+**In play: the aim line bounces off two walls**
 
-![A 6. pálya, Kúszónövény: a játékos tankja és három ellenfél a rönkfalak között](screenshots/Gellert%20screenshot%20002.png)
+![Level 6, Creeper: the player's tank and three enemies among the log walls](screenshots/Gellert%20screenshot%20002.png)
 
-**Hálózati játék: új játszma indítása vagy csatlakozás**
+**Network game: start a new match or join one**
 
-![A hálózati játék menüje: név, új játszma, csatlakozás IP-cím alapján és a helyi hálózaton talált játszmák](screenshots/Gellert%20screenshot%20003.png)
+![The network game menu: name, new match, joining by IP address and matches found on the local network](screenshots/Gellert%20screenshot%20003.png)
 
-**Hálózati játék: a házigazda váróterme**
+**Network game: the host's lobby**
 
-![A váróterem négy játékoshellyel, a házigazda helyi IP-címével és a szabályokkal](screenshots/Gellert%20screenshot%20004.png)
+![The lobby with four player slots, the host's local IP address and the rules](screenshots/Gellert%20screenshot%20004.png)
 
-## Szabályok
-- Lődd ki az összes gépet. Téged egyetlen találat is kiiktat.
-- 3 élettel indulsz, és minden 5. teljesített pálya után kapsz még egyet. Ha kilőnek, a már legyőzött ellenfelek nem térnek vissza.
-- **Gellert:** a falról visszapattant lövés felizzik. Áttöri a pajzsot, és dupla pontot ér, de téged is eltalálhat.
-- A tavon át lehet hajtani, de ott minden tank harmad sebességgel halad.
-- A növényládát bármelyik lövés vagy magbomba széttöri, a rönkfalat semmi.
-- A lövésed két falon pattan meg, a harmadiknál elenyészik.
-- Egyszerre 5 lövésed és 2 magbombád lehet a pályán. Két lövedék kioltja egymást.
-- Két játékos módban elég, ha az egyikőtök túléli a pályát. Egymást is eltalálhatjátok.
-- 12 tervezett pálya van, utána végtelen, generált pályák jönnek.
+## Rules
+- Destroy every machine. A single hit knocks you out.
+- You start with 3 lives and get another after every 5th completed level. If you are destroyed, the enemies you have already beaten do not come back.
+- **Ricochet** (*gellert* in Hungarian): a shot that bounces off a wall heats up. It pierces shields and scores double, but it can hit you too.
+- You can drive through ponds, but every tank moves at a third of its speed there.
+- Any shot or seed bomb breaks a planter crate; nothing breaks a log wall.
+- Your shots bounce off two walls and fizzle out at the third.
+- You can have 5 shots and 2 seed bombs on the level at once. Two shots cancel each other out.
+- In two-player mode it is enough if one of you survives the level. You can hit each other too.
+- There are 12 designed levels, followed by endless generated ones.
 
-## Hálózati játék
-2–4 játékos, mindenki mindenki ellen, gépi ellenfelek nélkül, külön erre készült pályákon. Egyetlen találat kiiktat, a kört az utolsó talpon maradó nyeri. Az győz, aki előbb nyer 5 kört. 2 perc után a kör döntetlen.
+## Network game
+2–4 players, free-for-all, without computer-controlled enemies, on levels made for this mode. A single hit knocks you out, and the last tank standing wins the round. The first to win 5 rounds wins the match. After 2 minutes the round is a draw.
 
-1. Az egyik játékos a *Hálózati játék* menüben az *Új játszma* gombot választja.
-2. Helyi hálózaton a többieknél a játszma magától megjelenik a listában. Ha nem, írják be a házigazda váróteremben látható IP-címét.
-3. Ha legalább ketten vannak, a házigazda Enterrel indít.
+1. One player chooses *New match* in the *Network game* menu.
+2. On a local network the match appears in the other players' lists automatically. If it does not, they can enter the host's IP address shown in the lobby.
+3. Once there are at least two players, the host starts the match with Enter.
 
-- **Tűzfal:** az első indításkor engedélyezd a játéknak a bejövő kapcsolatokat (Windows), illetve a helyi hálózat elérését (macOS).
-- **Internet:** a házigazda a routerén továbbítsa a 45454-es TCP-portot a saját gépére, és a nyilvános IP-címét adja meg. Ha a szolgáltató nem ad nyilvános címet, egy VPN (például Tailscale) segít. Más portot `cím:port` alakban lehet megadni.
-- A kapcsolat nem titkosított. Csak addig fogad csatlakozást, amíg a játszma fut.
-- Mindenkinél a játék azonos verziója kell. Hálózaton mindenki az 1. játékos irányítását vagy kontrollert használ.
+- **Firewall:** on first launch, allow the game to accept incoming connections (Windows) or to access the local network (macOS).
+- **Internet:** the host should forward TCP port 45454 on their router to their own computer and share their public IP address. If the internet provider does not give out a public address, a VPN (such as Tailscale) helps. A different port can be given as `address:port`.
+- The connection is not encrypted. It only accepts players while the match is running.
+- Everyone needs the same version of the game. In a network game everyone uses Player 1's controls or a controller.
 
-## Irányítás
-| | 1. játékos | 2. játékos |
+## Controls
+| | Player 1 | Player 2 |
 |---|---|---|
-| Mozgás | jobb gomb nyomva tartva (a kurzor felé), WASD | nyilak vagy bal kar |
-| Célzás | egér | vessző és pont vagy jobb kar |
-| Lövés | bal gomb, szóköz | Enter vagy RB / A |
-| Magbomba | középső gomb, E | jobb Shift vagy LB / B |
+| Move | hold right button (towards the cursor), WASD | arrows or left stick |
+| Aim | mouse | comma and period or right stick |
+| Fire | left button, Space | Enter or RB / A |
+| Seed bomb | middle button, E | right Shift or LB / B |
 
-T: célzóvonal, M: hangeffektek és motorhang, Z: zene, F: teljes képernyő, P vagy Esc: szünet.
-Egy játékos módban a kontroller az 1. játékost irányítja.
+T: aim line, M: sound effects and engine sound, Z: music, F: full screen, P or Esc: pause.
+In one-player mode the controller drives Player 1.
 
-## Fájlok
-`main.py` ablak, játékmenet, bemenet · `ui.py` fejléc, menü, panelek · `world.py` szabályok és gépi ellenfelek · `levels.py` pályák ·
-`net.py` hálózat · `online.py` hálózati képernyők · `art.py` grafika · `audio.py` hang és zene · `test_world.py`, `test_net.py` tesztek (`python3 -m unittest`) ·
-`icon.png` ikon, amelyet a `make_icon.py` rajzol
+## Files
+`main.py` window, gameplay, input · `ui.py` header, menu, panels · `world.py` rules and computer-controlled enemies · `levels.py` levels ·
+`net.py` networking · `online.py` network screens · `art.py` graphics · `audio.py` sound and music · `test_world.py`, `test_net.py` tests (`python3 -m unittest`) ·
+`icon.png` icon, drawn by `make_icon.py`

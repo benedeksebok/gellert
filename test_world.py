@@ -1,4 +1,4 @@
-"""Ablak nélküli tesztek: python3 -m unittest"""
+"""Tests without a window: python3 -m unittest"""
 import math
 import unittest
 
@@ -52,7 +52,7 @@ class Rules(unittest.TestCase):
         w = World(get_level(2), seed=1)
         p = w.players[0]
         p.x, p.y = 11.5 * T, 6.5 * T
-        self.assertEqual(len(w.trace(p.x, p.y, 0, 1)[0]), 2)     # a célzóvonal is a ládánál ér véget
+        self.assertEqual(len(w.trace(p.x, p.y, 0, 1)[0]), 2)     # the aim line ends at the crate too
         w.fire(p, 0)
         s = w.shells[0]
         for _ in range(30):
@@ -132,7 +132,7 @@ class Rules(unittest.TestCase):
         p = w.players[0]
         p.x, p.y = 4.5 * T, 5.5 * T
         self.assertFalse(any(w.grid[j][i] == "o" for i, j in w.route(p, (15, 2))))
-        for x, y in ((7.5 * T, 5.5 * T), (12.5 * T, 6.5 * T), (4.5 * T, 5.5 * T)):     # be, ki, vissza
+        for x, y in ((7.5 * T, 5.5 * T), (12.5 * T, 6.5 * T), (4.5 * T, 5.5 * T)):     # in, out, back
             for _ in range(1500):
                 move = w.steer(p, x, y)
                 if move == (0, 0):
@@ -156,7 +156,7 @@ class Rules(unittest.TestCase):
 
 class Simulation(unittest.TestCase):
     def test_long_runs_stay_valid(self):
-        """Bot játszik minden pályán; senki nem kerülhet falba."""
+        """A bot plays every level; nobody may end up inside a wall."""
         for i in range(len(LEVELS) + 8):
             w = World(get_level(i), players=1 + i % 2, seed=i)
             for f in range(1500):

@@ -1,4 +1,4 @@
-"""Minden grafika kódból rajzolva: az éjszakai üvegház és a gépei."""
+"""All graphics drawn from code: the greenhouse at night and its machines."""
 import math
 import random
 
@@ -14,11 +14,11 @@ MINT = (96, 226, 190)
 PLUM = (206, 140, 255)
 COLORS = dict(csira=(150, 200, 92), tovis=(226, 92, 112), inda=(64, 168, 130), spora=(214, 132, 72),
               kereg=(168, 172, 180), szitakoto=(92, 176, 236), tolgy=(190, 96, 58))
-PLAYER = [MINT, PLUM, (255, 136, 96), (104, 168, 255)]     # a 3. és 4. csak hálózaton
-TRACK = (22, 10, 10, 150)    # a keréknyom színe és kezdeti erőssége
-WHEEL = 4.6                 # a gömbkerekek sugara
-TREADS, ROLL = 3, 12        # futófelületi csíkok egy keréken, és ennyi képből áll egy csíknyi gördülés
-SS = 8                      # túlmintavételezés
+PLAYER = [MINT, PLUM, (255, 136, 96), (104, 168, 255)]     # the 3rd and 4th are for network games only
+TRACK = (22, 10, 10, 150)    # colour and initial strength of the wheel tracks
+WHEEL = 4.6                 # radius of the ball wheels
+TREADS, ROLL = 3, 12        # tread stripes on a wheel, and the number of images in one stripe's worth of rolling
+SS = 8                      # supersampling
 
 
 def mix(a, b, k):
@@ -33,18 +33,18 @@ class Art:
     def __init__(self):
         self.cache, self.static, self.key = {}, None, None
         self.k, self.bases, self.clouds = 1.0, {}, {}
-        self.clear = None           # a menük mögötti sötétítés: x -> mennyi marad a színekből
+        self.clear = None           # darkening behind the menus: x -> how much of the colours remains
         self.glows, self.puffs, self.floor = {}, {}, None
         self.clear_tracks()
 
-    # ---- keréknyomok ----------------------------------------------------------
+    # ---- wheel tracks ---------------------------------------------------------
     def clear_tracks(self):
         self.tracks = pygame.Surface((W * T, H * T), pygame.SRCALPHA)
         self.last, self.fade = {}, 0.0
-        self.marks = pygame.Surface((W * T, H * T), pygame.SRCALPHA)     # a csata maradandó nyomai
+        self.marks = pygame.Surface((W * T, H * T), pygame.SRCALPHA)     # lasting marks of the battle
 
     def update_tracks(self, world, dt):
-        """Megtett 7 képpontonként új lenyomat; a régiek kb. 12 másodperc alatt eltűnnek."""
+        """A new imprint every 7 pixels travelled; old ones fade in about 12 seconds."""
         self.fade += dt
         if self.fade >= .25:
             self.fade = 0.0
@@ -58,14 +58,14 @@ class Art:
                 continue
             self.last[t] = (t.x, t.y)
             c, s, k = math.cos(t.hull), math.sin(t.hull), t.radius / 17
-            for side in (-1, 1):        # két keréksor, ferde bordákkal
+            for side in (-1, 1):        # two rows of wheels with slanted ribs
                 a, b = (-2, side * 9.5 * k), (2, side * 15 * k)
                 pygame.draw.line(self.tracks, TRACK, (t.x + a[0] * c - a[1] * s, t.y + a[0] * s + a[1] * c),
                                  (t.x + b[0] * c - b[1] * s, t.y + b[0] * s + b[1] * c), 3)
 
-    # ---- csatanyomok ---------------------------------------------------------
+    # ---- battle marks --------------------------------------------------------
     def _soot(self, r, strength):
-        """Szabálytalan szélű koromfolt."""
+        """Soot stain with an irregular edge."""
         s = pygame.Surface((r * 2, r * 2), pygame.SRCALPHA)
         ph = [random.uniform(0, 6) for _ in range(3)]
         for k in range(12):
@@ -88,7 +88,7 @@ class Art:
                              random.choice((1, 2, 2)))
 
     def mark_hit(self, x, y, tile, deep):
-        """Lövésnyom a falon: pattanásnál horzsolás, becsapódásnál lyuk."""
+        """Shot mark on the wall: a scrape for a bounce, a hole for an impact."""
         x = min(max(x, tile[0] * T + 5), tile[0] * T + T - 6)
         y = min(max(y, tile[1] * T + 5), tile[1] * T + T - 6)
         r = 13 if deep else 9
@@ -102,11 +102,11 @@ class Art:
         pygame.draw.circle(self.marks, (16, 9, 10), (x, y), 3.5 if deep else 2)
 
     def mark_blast(self, x, y, grid, big):
-        """Égésnyom a padlón; magbombánál beszakadt deszkákkal."""
+        """Burn mark on the floor, with broken planks for a seed bomb."""
         r = 74 if big else 36
         s = self._soot(r, 205 if big else 165)
         if big:
-            for _ in range(13):                         # szétfutó repedések
+            for _ in range(13):                         # spreading cracks
                 a, d, p = random.uniform(0, math.tau), 12, (r, r)
                 while d < random.uniform(34, 62):
                     a += random.uniform(-.35, .35)
@@ -122,7 +122,7 @@ class Art:
             self._splinters(s, r, r, 22, 18, 54, [(150, 106, 74), (112, 76, 56), (70, 46, 38)])
         else:
             self._splinters(s, r, r, 9, 6, 24, [(96, 100, 112), (60, 62, 74), (34, 26, 30)])
-        # a falon csak halvány korom, a vízen és a ládán semmi nem marad
+        # only faint soot on walls, nothing stays on water or crates
         for j in range(H):
             for i in range(W):
                 box = pygame.Rect(i * T - int(x) + r, j * T - int(y) + r, T, T)
@@ -131,7 +131,7 @@ class Art:
         self.marks.blit(s, (int(x) - r, int(y) - r))
 
     def mark_crate(self, x, y):
-        """Kiborult föld, szilánkok és levelek a széttört láda helyén."""
+        """Spilled soil, splinters and leaves where the crate was broken."""
         soil = self._soot(20, 120)
         self.marks.blit(soil, (x - 20, y - 20))
         self._splinters(self.marks, x, y, 12, 3, 15, [(176, 112, 74), (134, 84, 58), (92, 58, 44)])
@@ -139,19 +139,19 @@ class Art:
             pygame.draw.circle(self.marks, random.choice([(84, 140, 84), (118, 160, 88)]),
                                (x + random.uniform(-16, 16), y + random.uniform(-16, 16)), random.choice((2, 3)))
 
-    # ---- sprite-ok: jobbra néznek, 64x64 ------------------------------------
+    # ---- sprites: facing right, 64x64 ---------------------------------------
     def _canvas(self):
         return pygame.Surface((64 * SS, 64 * SS), pygame.SRCALPHA)
 
     def set_scale(self, k):
-        """k: hány valódi képpont jut egy logikai képpontra; a szereplők ekkora felbontásban készülnek."""
+        """k: real pixels per logical pixel; the characters are drawn at this resolution."""
         if k != self.k:
             self.k = k
             self.cache, self.bases, self.clouds = {}, {}, {}
 
     def sprite(self, part, kind, col, angle, flash=False, roll=0.0):
-        """Elforgatott alkatrész valódi képpontokban, előszorzott alfával, félfokos lépésekben. roll: a kerekek elfordulása (rad).
-        Visszaadja a képet és a bal felső sarkát a tank közepéhez képest."""
+        """Rotated part in real pixels, with premultiplied alpha, in half-degree steps. roll: rotation of the wheels (rad).
+        Returns the image and its top left corner relative to the centre of the tank."""
         step = round(math.degrees(-angle) * 2) % 720
         phase = round(roll * TREADS * ROLL / math.tau) % ROLL if part == "wheels" else 0
         key = (part, kind, col, flash, phase)
@@ -165,10 +165,10 @@ class Art:
                     self._wheels(base, tint, 13, phase * math.tau / TREADS / ROLL)
                 size = round(128 * self.k * (1.25 if kind == "tolgy" else 1))
                 base = pygame.transform.smoothscale(base.premul_alpha(), (size, size))
-                box = base.get_bounding_rect()      # csak a kitöltött részt forgatjuk, az jóval gyorsabb
+                box = base.get_bounding_rect()      # rotate only the filled part, it is much faster
                 self.bases[key] = base.subsurface(box).copy(), (box.x + box.w / 2 - size / 2) / 2, \
                     (box.y + box.h / 2 - size / 2) / 2
-            if len(self.cache) >= 500:              # a legrégebbi kép helyére
+            if len(self.cache) >= 500:              # replaces the oldest image
                 del self.cache[next(iter(self.cache))]
             base, x, y = self.bases[key]
             img, c, s = pygame.transform.rotozoom(base, step / 2, .5), math.cos(angle), math.sin(angle)
@@ -176,7 +176,7 @@ class Art:
         return self.cache[key, step]
 
     def portrait(self, kind, col):
-        """Felfelé néző tank a felület ikonjaihoz: 90x90-es kép SS-szeres méretben."""
+        """Tank facing up for the interface icons: a 90x90 image at SS times the size."""
         out = pygame.Surface((90 * SS, 90 * SS), pygame.SRCALPHA)
         for draw in (self._hull, self._turret):
             img = pygame.transform.rotate(draw(kind, col), 90)
@@ -193,7 +193,7 @@ class Art:
         return s
 
     def _wheels(self, s, col, y, roll=0.0):
-        """Egy oldal három gömbkereke lánctalp helyett; a csíkok a gömb felületén fordulnak előre."""
+        """Three ball wheels on one side instead of a track; the stripes turn forward on the surface of the ball."""
         c = 32 * SS
         for x in (-10, 0, 10):
             pygame.draw.circle(s, INK, (c + x * SS, c + y * SS), 6 * SS)
@@ -201,7 +201,7 @@ class Art:
             for i in range(TREADS):
                 a = (roll + i * math.tau / TREADS + math.pi) % math.tau - math.pi
                 lo, hi = max(a - .36, -math.pi / 2), min(a + .36, math.pi / 2)
-                if lo >= hi:                # a csík a kerék alján jár
+                if lo >= hi:                # the stripe is on the underside of the wheel
                     continue
                 arc = [n * math.pi / 12 for n in range(-6, 7)]
                 edge = [(math.sin(lo) * math.cos(f), math.sin(f)) for f in arc] + \
@@ -217,7 +217,7 @@ class Art:
         pygame.draw.polygon(s, INK, [p(x * 1.1, y * 1.1) for x, y in body])
         pygame.draw.polygon(s, mix(col, INK, .25), [p(*q) for q in body])
         pygame.draw.polygon(s, col, [p(x * .78, y * .72) for x, y in body])
-        pygame.draw.line(s, dark, p(-15, 0), p(12, 0), SS)      # levélér
+        pygame.draw.line(s, dark, p(-15, 0), p(12, 0), SS)      # leaf vein
         for x in (-8, 0):
             pygame.draw.line(s, dark, p(x, 0), p(x + 6, -8), SS)
             pygame.draw.line(s, dark, p(x, 0), p(x + 6, 8), SS)
@@ -267,9 +267,9 @@ class Art:
     def light(self, surf, x, y, r, col):
         surf.blit(self.glow(r, col), (x - r, y - r), special_flags=pygame.BLEND_RGB_ADD)
 
-    # ---- pálya -----------------------------------------------------------------
+    # ---- level -----------------------------------------------------------------
     def _plank(self, s, x, y, w, h, base, seed, grain=.22):
-        """Egy szál deszka: erezet a hossza mentén, világos felső és sötét alsó éllel."""
+        """A single plank: grain along its length, with a light top and a dark bottom edge."""
         rng = random.Random(seed)
         p = pygame.Surface((w, h))
         p.fill(base)
@@ -279,7 +279,7 @@ class Art:
             pts = [(i, off + amp * math.sin(i * .05 + ph)) for i in range(0, long + 8, 8)]
             col = mix(base, (24, 12, 10), rng.uniform(.3, 1) * grain)
             pygame.draw.lines(p, col, False, pts if w >= h else [(b, a) for a, b in pts])
-        if rng.random() < .16 and wide >= 16:       # göcs
+        if rng.random() < .16 and wide >= 16:       # knot
             c = (rng.randint(12, long - 12), wide // 2)
             c = c if w >= h else c[::-1]
             for r, k in ((6, .18), (4, .34), (2, .55)):
@@ -291,7 +291,7 @@ class Art:
         s.blit(p, (x, y))
 
     def _parquet(self):
-        """Halszálkás, sötét diófa padló (egyszer készül el)."""
+        """Dark walnut herringbone floor (made only once)."""
         s, u, n = pygame.Surface((W * T, H * T)), T // 2, 4
         for j in range(-n, H * 2 + n):
             for i in range(-n, W * 2 + n):
@@ -347,11 +347,11 @@ class Art:
             pygame.draw.circle(s, (244, 178, 204), (cx - 3, cy - 2), 3)
         for dx, dy, r in ((-1, 0, (x, y, 6, T)), (1, 0, (x + T - 6, y, 6, T)),
                           (0, -1, (x, y, T, 6)), (0, 1, (x, y + T - 6, T, 6))):
-            if grid[j + dy][i + dx] != "o":     # fa dézsaperem
+            if grid[j + dy][i + dx] != "o":     # wooden tub rim
                 self._plank(s, *r, (150, 104, 68), i + j)
 
     def _beam(self, s, i, j):
-        """Pácolt keretgerenda vascsapokkal."""
+        """Stained frame beam with iron studs."""
         x, y = i * T, j * T
         corner = i in (0, W - 1) and j in (0, H - 1)
         base = mix((58, 76, 74), (70, 88, 82), random.Random(i * 5 + j * 17).random())
@@ -367,7 +367,7 @@ class Art:
             pygame.draw.circle(s, (214, 206, 190), (x + 22, y + 22), 2)
 
     def _logs(self, s, grid, i, j):
-        """Hengeres rönkök; a fal iránya szerint fekszenek."""
+        """Cylindrical logs, lying in the direction of the wall."""
         x, y = i * T, j * T
         link = lambda a, b: 0 < a < W - 1 and 0 < b < H - 1 and grid[b][a] == "#"
         left, right, down = link(i - 1, j), link(i + 1, j), link(i, j + 1)
@@ -378,19 +378,19 @@ class Art:
         h = T if down else T - 10
         for k in range(2):
             size = (h if flat else T) / 2
-            for q in range(int(size)):              # henger árnyékolása
+            for q in range(int(size)):              # shading of the cylinder
                 u = (q + .5) / size
                 col = mix(bark, mix(base, CREAM, .22 * max(0, 1 - abs(u - .35) * 4)), math.sin(math.pi * u) ** .6)
                 if flat:
                     pygame.draw.line(s, col, (x, y + k * size + q), (x + T - 1, y + k * size + q))
                 else:
                     pygame.draw.line(s, col, (x + k * size + q, y), (x + k * size + q, y + h - 1))
-            for _ in range(3):                      # repedések
+            for _ in range(3):                      # cracks
                 a, b = rng.randint(2, 26), k * size + rng.uniform(.3, .75) * size
                 p, r = (a, b), (a + rng.randint(8, 18), b)
                 p, r = (p, r) if flat else (p[::-1], (r[1], min(r[0], h - 2)))
                 pygame.draw.line(s, mix(base, bark, .55), (x + p[0], y + p[1]), (x + r[0], y + r[1]))
-            if flat:                                # bütük évgyűrűkkel a fal végein
+            if flat:                                # end grain with growth rings at the ends of the wall
                 for end, cx in ((left, x + 4), (right, x + T - 5)):
                     if not end:
                         pygame.draw.ellipse(s, bark, (cx - 5, y + k * size + 1, 10, size - 2))
@@ -406,7 +406,7 @@ class Art:
         x, y = i * T, j * T
         wood = (150, 92, 62)
         pygame.draw.rect(s, (48, 28, 28), (x + 2, y + 2, T - 4, T - 4), border_radius=4)
-        self._plank(s, x + 3, y + T - 14, T - 6, 10, mix(wood, INK, .35), i + j * 3)     # elülső oldal
+        self._plank(s, x + 3, y + T - 14, T - 6, 10, mix(wood, INK, .35), i + j * 3)     # front side
         for k, r in enumerate(((3, 2, T - 6, 8), (3, T - 22, T - 6, 8), (3, 2, 8, T - 16), (T - 11, 2, 8, T - 16))):
             self._plank(s, x + r[0], y + r[1], r[2], r[3], wood, i * 7 + j + k)
         pygame.draw.rect(s, (40, 26, 28), (x + 11, y + 10, T - 22, T - 32))
@@ -417,9 +417,9 @@ class Art:
             pygame.draw.circle(s, mix((84, 176, 98), (170, 216, 110), rng.random()), (cx, cy), 5)
         pygame.draw.circle(s, (255, 168, 190), (x + 24, y + 17), 4)
 
-    # ---- füst -------------------------------------------------------------------
+    # ---- smoke ------------------------------------------------------------------
     def smoke(self, surf, puffs, k=1, ox=0, oy=0):
-        """puffs: [x, y, vx, vy, kor, élettartam, méret, szín]; tágul, közben elhalványul. k: nagyítás."""
+        """puffs: [x, y, vx, vy, age, lifetime, size, colour]; they grow and fade. k: scale."""
         out = []
         for x, y, _, _, age, life, size, col in puffs:
             u = age / life
@@ -439,8 +439,8 @@ class Art:
             out.append((img, (round((x + ox - r) * k), round((y + oy - r) * k))))
         surf.blits(out, False)
 
-    # ---- szereplők ----------------------------------------------------------------
-    # Ezek már a kijelző képpontjaira rajzolnak: pos a képernyőhely, a méreteket self.k szorozza.
+    # ---- characters ---------------------------------------------------------------
+    # These draw on the pixels of the display: pos is the screen position, sizes are multiplied by self.k.
     def gloom(self, col, x):
         return mix(INK, col, round(self.clear(x) * 16) / 16) if self.clear else col
 
@@ -450,7 +450,7 @@ class Art:
 
     def tank(self, surf, t, pos, hull, aim, rolls, time, wet=False):
         (x, y), k, col, flash = pos, self.k, color_of(t), t.flash > 0
-        if wet:         # árnyék helyett táguló vízgyűrűk
+        if wet:         # expanding ripples instead of a shadow
             for d in (0, .5):
                 q = (time * .8 + d) % 1
                 self.dot(surf, mix((120, 184, 206), (20, 72, 108), q), x, y, t.radius + 2 + 11 * q, 2)
@@ -464,11 +464,11 @@ class Art:
                 img.fill((round(255 * self.clear(x)),) * 3, special_flags=pygame.BLEND_RGB_MULT)
             surf.blit(img, (round(x + left), round(y + top)),
                       special_flags=pygame.BLEND_PREMULTIPLIED)
-        # a bal oldali kerekek a jobb oldaliak félfordulattal, ezért ott a gördülés iránya is fordított
+        # the left wheels are the right ones turned half round, so the rolling direction is reversed there too
         put(self.sprite("wheels", t.kind, col, hull + math.pi, flash, -rolls[0]), x, y)
         put(self.sprite("wheels", t.kind, col, hull, flash, rolls[1]), x, y)
         put(self.sprite("hull", t.kind, col, hull, flash), x, y)
-        if t.kind == "tolgy" and t.burst < 1:   # figyelmeztetés a körkörös lövés előtt
+        if t.kind == "tolgy" and t.burst < 1:   # warning before the all-round shot
             self.dot(surf, GOLD, x, y, 26 + t.burst * 40, 3)
         back = t.recoil * 4 * k
         put(self.sprite("turret", t.kind, col, aim, flash), x - math.cos(aim) * back, y - math.sin(aim) * back)

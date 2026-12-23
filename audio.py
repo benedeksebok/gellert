@@ -1,4 +1,4 @@
-"""Futás közben szintetizált hangok és zene – nincs szükség hangfájlokra."""
+"""Sounds and music synthesised at run time – no sound files needed."""
 import array
 import math
 import random
@@ -7,9 +7,9 @@ import pygame
 
 RATE = 22050
 MUSIC_VOL = .38
-OWN_ENGINE = .16            # a saját tank motorja teljes sebességnél
-OTHER_ENGINE = .045         # egy másik tanké
-OTHERS_MAX = .09            # az összes többié együtt: mindig halkabb a sajátnál
+OWN_ENGINE = .16            # the player's own engine at full speed
+OTHER_ENGINE = .045         # that of another tank
+OTHERS_MAX = .09            # all the others together: always quieter than the player's own
 
 
 def _sound(samples, vol):
@@ -21,7 +21,7 @@ def _sound(samples, vol):
 
 
 def _dull(samples, cutoff):
-    """Kétszeres aluláteresztő szűrő: ettől tompa a hang."""
+    """Two-pass low-pass filter: this makes the sound muffled."""
     k = 1 - math.exp(-math.tau * cutoff / RATE)
     a = b = 0.0
     out = []
@@ -33,14 +33,14 @@ def _dull(samples, cutoff):
 
 
 def _room(samples, size=.055, amount=.45, tail=.3):
-    """Visszacsatolt visszhang: ettől öblös, mintha nagy teremben szólna."""
+    """Feedback echo: this makes it boom as if in a large hall."""
     out = list(samples) + [0.0] * int(RATE * tail)
     d1, d2 = int(RATE * size), int(RATE * size * 1.37)
     for i in range(d1, len(out)):
         out[i] += amount * out[i - d1] * .6
         if i >= d2:
             out[i] += amount * out[i - d2] * .4
-    n = int(RATE * .05)                 # kattanásmentes lecsengés
+    n = int(RATE * .05)                 # click-free fade-out
     for i in range(n):
         out[-1 - i] *= i / n
     return out
@@ -52,7 +52,7 @@ def _thump(f0, f1, dur, noise=0.0, decay=5.0, cutoff=600, tail=.3):
     for i in range(n):
         k = i / n
         ph += math.tau * (f1 + (f0 - f1) * math.exp(-5 * k)) / RATE
-        # a felharmonikus miatt kis hangszórón is hallatszik a mély hang
+        # thanks to the overtone the deep sound can be heard on small speakers too
         body = math.sin(ph) + .35 * math.sin(2 * ph) + .12 * math.sin(3 * ph)
         out.append((body * (1 - noise) + rng.uniform(-1, 1) * 2.5 * noise)
                    * math.exp(-decay * k) * min(1, i / 90) * min(1, (n - i) / 200))
@@ -60,7 +60,7 @@ def _thump(f0, f1, dur, noise=0.0, decay=5.0, cutoff=600, tail=.3):
 
 
 def _engine(freq, seed):
-    """Két másodperces, varrat nélkül ismételhető motorduruzsolás (freq: fél Hz többszöröse)."""
+    """Two-second engine hum that loops seamlessly (freq: a multiple of half a Hz)."""
     rng, n = random.Random(seed), RATE * 2
     out = []
     for i in range(n):
@@ -69,7 +69,7 @@ def _engine(freq, seed):
         hum = sum(math.sin(k * ph) / k for k in range(1, 7))
         throb = .75 + .25 * math.sin(math.tau * freq / 4 * t)
         out.append(hum * throb + rng.uniform(-.7, .7))
-    return _dull(out * 2, 420)[n:]      # a második kör már beállt szűrővel szól: nem kattan az ismétlésnél
+    return _dull(out * 2, 420)[n:]      # the second pass plays with the filter already settled: no click when looping
 
 
 def _chime(freqs, step):
@@ -83,7 +83,7 @@ def _chime(freqs, step):
 
 
 def _music():
-    """Lopakodó, lüktető téma e-mollban: bőgő, tompa dob és marimba, 100 BPM, 8 ütem."""
+    """Creeping, pulsing theme in E minor: double bass, muffled drum and marimba, 100 BPM, 8 bars."""
     beat = .6
     n = int(RATE * beat * 32)
     out, cache = [0.0] * n, {}
@@ -108,7 +108,7 @@ def _music():
         kick.append(math.sin(ph) * math.exp(-i / RATE * 14) * min(1, i / 60))
     brush = _dull([rng.uniform(-1, 1) * math.exp(-i / RATE * 38) for i in range(int(.12 * RATE))], 1800)
 
-    # (ütemen belüli hely, félhang az alaphanghoz képest)
+    # (position within the bar, semitones from the root note)
     bass = [(0, 0), (.75, 0), (1.5, 7), (2.5, 10), (3.25, 7)]
     roots = [40, 40, 45, 43, 40, 40, 36, 47]
     tune = {0: [(0, 71), (.75, 74), (1.5, 76)], 1: [(.5, 79), (1, 78), (2, 74), (3, 71)],
@@ -125,15 +125,15 @@ def _music():
         for at, midi in tune[bar]:
             tone = note(midi - 12, .8, 5, 4, .3)
             put(bar * 4 + at, tone, .3)
-            put(bar * 4 + at + .75, tone, .09)      # halk visszhang
+            put(bar * 4 + at + .75, tone, .09)      # quiet echo
     return _dull(out, 1500)
 
 
 class Audio:
     def __init__(self):
-        self.on, self.music_on, self.sounds = True, True, {}      # on: csak a hangeffektek
+        self.on, self.music_on, self.sounds = True, True, {}      # on: sound effects only
         try:
-            pygame.mixer.quit()     # a pygame.init() már elindította az alapértelmezett formátummal
+            pygame.mixer.quit()     # pygame.init() has already started it with the default format
             pygame.mixer.init(RATE, -16, 1, 512, allowedchanges=0)
             pygame.mixer.set_num_channels(24)
         except pygame.error:
@@ -150,7 +150,7 @@ class Audio:
             boom=mk(.75, 95, 28, .9, .5, 4, 380, .7),
             win=_sound(_chime((196, 247, 294, 392), .17), .42),
             lose=_sound(_chime((165, 139, 110), .27), .42))
-        self.engines = [_sound(_engine(f, i), 0) for i, f in enumerate((54, 42))]     # saját, többiek
+        self.engines = [_sound(_engine(f, i), 0) for i, f in enumerate((54, 42))]     # own, others
         self.levels = [0.0, 0.0]
         for s in self.engines:
             s.play(-1)
@@ -162,20 +162,20 @@ class Audio:
             self.sounds[name].play()
 
     def drive(self, own, others, dt):
-        """Motorhang. own, others: a haladó tankok sebességének aránya a játékos végsebességéhez (0..1)."""
+        """Engine sound. own, others: speeds of the moving tanks relative to the player's top speed (0..1)."""
         if not self.sounds:
             return
         loud = lambda k: .6 + .4 * min(1, k)
         goals = (OWN_ENGINE * max(map(loud, own), default=0),
                  min(OTHERS_MAX, OTHER_ENGINE * sum(map(loud, others))))
-        for i, goal in enumerate(goals):    # lágy fel- és lefutás, hogy ne kattogjon
+        for i, goal in enumerate(goals):    # gentle ramp up and down, to avoid clicking
             v = self.levels[i] + ((goal if self.on else 0) - self.levels[i]) * min(1, dt * 10)
             self.levels[i] = v if v > .001 else 0.0
             self.engines[i].set_volume(self.levels[i])
 
     def toggle(self):
         self.on = not self.on
-        if not self.on:             # az épp szóló effektek is hallgassanak el
+        if not self.on:             # silence the effects that are playing right now too
             for s in self.sounds.values():
                 s.stop()
 

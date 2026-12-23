@@ -1,8 +1,8 @@
-"""Hálózati játék: kapcsolat, helyi játszmakereső, valamint a házigazda és a vendég oldala.
+"""Network game: connection, local match finder, and the host and guest sides.
 
-A szimuláció csak a házigazdánál fut. A vendégek a parancsaikat küldik, és a pálya állapotát kapják vissza.
-Az üzenetek soronként egy-egy JSON objektumok TCP-n. A keresés UDP-szórással megy ugyanazon a porton.
-Nem függ a pygame-től, így ablak nélkül is tesztelhető.
+The simulation runs only on the host. Guests send their commands and receive the state of the level.
+Messages are JSON objects over TCP, one per line. Searching uses UDP broadcast on the same port.
+It does not depend on pygame, so it can be tested without a window.
 """
 import json
 import math
@@ -18,21 +18,21 @@ from world import TAU, T, Bomb, Command, Duel, Shell
 PORT = 45454
 VERSION = 1
 SEATS = 4
-GOAL = 5                    # ennyi nyert kör kell a győzelemhez
+GOAL = 5                    # rounds needed to win the match
 NAME_LEN = 12
-INTRO, PAUSE = 2.5, 3.5     # a kör előtti és utáni szünet (másodperc)
-TIMEOUT = 10.0              # ennyi csend után szakadtnak számít a kapcsolat
+INTRO, PAUSE = 2.5, 3.5     # pause before and after the round (seconds)
+TIMEOUT = 10.0              # after this much silence the connection counts as lost
 QUERY = b"GELLERT?"
 BAD = (TypeError, ValueError, KeyError, IndexError, AttributeError, OverflowError)
 
 
-def clean_name(s, default="Játékos"):
+def clean_name(s, default="Player"):
     s = "".join(c for c in str(s)[:100] if c.isprintable()).strip()[:NAME_LEN].strip()
     return s or default
 
 
 def own_ip():
-    """A gép helyi címe. A connect itt nem küld csomagot, csak útvonalat választ."""
+    """The local address of this computer. connect sends no packet here, it only picks a route."""
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
         try:
             s.connect(("10.255.255.255", 1))
@@ -42,7 +42,7 @@ def own_ip():
 
 
 def parse_address(s):
-    """'cím' vagy 'cím:port' -> (cím, port); ValueError, ha hibás."""
+    """'address' or 'address:port' -> (address, port); ValueError if invalid."""
     host, _, port = s.strip().partition(":")
     port = int(port) if port else PORT
     if not host or not 0 < port < 65536:
@@ -62,11 +62,11 @@ def pack(msg):
 
 
 class Link:
-    """Nem blokkoló, soronként JSON-t szállító TCP-kapcsolat."""
+    """Non-blocking TCP connection carrying one JSON object per line."""
     def __init__(self, sock, limit):
         sock.setblocking(False)
         sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-        self.sock, self.limit = sock, limit     # limit: a leghosszabb elfogadott sor
+        self.sock, self.limit = sock, limit     # limit: the longest line accepted
         self.inb, self.out = b"", bytearray()
         self.alive, self.born, self.heard = True, time.monotonic(), time.monotonic()
 
@@ -78,7 +78,7 @@ class Link:
         if self.alive:
             self.out += data if isinstance(data, bytes) else pack(data)
             self.flush()
-            if len(self.out) > 1 << 20:         # a túloldal már nem olvas
+            if len(self.out) > 1 << 20:         # the other side has stopped reading
                 self.close()
 
     def flush(self):
@@ -91,7 +91,7 @@ class Link:
             self.close()
 
     def poll(self):
-        """A beérkezett üzenetek; hiba vagy bontás után alive hamis."""
+        """The messages received; alive is false after an error or a disconnect."""
         if not self.alive:
             return []
         self.flush()
@@ -116,7 +116,7 @@ class Link:
             for line in lines:
                 msg = json.loads(line) if len(line) <= self.limit else None
                 if not isinstance(msg, dict):
-                    raise ValueError("hibás üzenet")
+                    raise ValueError("bad message")
                 out.append(msg)
         except (ValueError, RecursionError):
             ended = True
@@ -126,7 +126,7 @@ class Link:
 
 
 class Finder:
-    """A helyi hálózaton futó játszmák keresése."""
+    """Searches for matches running on the local network."""
     def __init__(self, port=PORT):
         self.port, self.games, self.next = port, {}, 0.0
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -140,21 +140,21 @@ class Finder:
             for ip in {"255.255.255.255", own_ip().rpartition(".")[0] + ".255", "127.0.0.1"}:
                 try:
                     self.sock.sendto(QUERY, (ip, self.port))
-                except OSError:         # nincs hálózat vagy engedély: a többi cím még működhet
+                except OSError:         # no network or permission: the other addresses may still work
                     pass
         for _ in range(64):
             try:
                 data, (ip, _) = self.sock.recvfrom(2048)
             except BlockingIOError:
                 break
-            except OSError:             # Windowson így jelentkezik, ha egy címen nem figyel senki
+            except OSError:             # this is how Windows reports that nobody is listening at an address
                 continue
             try:
                 m = json.loads(data)
                 key = str(m["id"])[:32]
                 old = self.games.get(key)
                 if old and old["ip"] != "127.0.0.1" and ip == "127.0.0.1":
-                    ip = old["ip"]      # ugyanaz a gép két címen is válaszolt
+                    ip = old["ip"]      # the same computer replied from two addresses
                 game = dict(ip=ip, port=int(number(m["port"], 1, 65535)), name=clean_name(m["name"]),
                             players=int(number(m["players"], 0, SEATS)), open=bool(m["open"]),
                             same=m["v"] == VERSION, seen=now)
@@ -169,7 +169,7 @@ class Finder:
 
 
 class Session:
-    """A felület ezt látja, akár házigazda, akár vendég a játékos.
+    """What the interface sees, whether the player is the host or a guest.
 
     phase: connect | lobby | intro | play | end | over
     """
@@ -180,7 +180,7 @@ class Session:
         self.names, self.wins = [None] * SEATS, [0] * SEATS
         self.phase, self.phase_t = "connect", 0.0
         self.round, self.winner, self.world, self.level = 0, None, None, None
-        self.error = None           # ha nem None, a kapcsolatnak vége
+        self.error = None           # if not None, the connection is over
         self.notice = ""
 
     def enter(self, phase):
@@ -200,10 +200,10 @@ class Host(Session):
     host = True
 
     def __init__(self, name, port=PORT):
-        """OSError, ha a port foglalt."""
+        """OSError if the port is in use."""
         super().__init__(name)
         self.names[0] = self.name
-        self.links, self.pending = {}, []       # hely -> kapcsolat; még be nem mutatkozott kapcsolatok
+        self.links, self.pending = {}, []       # slot -> connection; connections that have not introduced themselves yet
         self.inputs, self.held, self.tick, self.beat = {}, {}, 0, 0.0
         self.order = []
         self.id = f"{random.SystemRandom().getrandbits(64):x}"
@@ -219,7 +219,7 @@ class Host(Session):
             self.server.close()
             raise
         self.port = self.server.getsockname()[1]
-        try:                                    # enélkül is játszható, csak a kereső nem látja
+        try:                                    # playable without this too, only the finder cannot see it
             self.udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             self.udp.setblocking(False)
             self.udp.bind(("", self.port))
@@ -245,7 +245,7 @@ class Host(Session):
         if self.udp:
             self.udp.close()
 
-    # ---- kapcsolatok ----------------------------------------------------------
+    # ---- connections ----------------------------------------------------------
     def answer_queries(self):
         for _ in range(32 if self.udp else 0):
             try:
@@ -286,11 +286,11 @@ class Host(Session):
     def greet(self, link, msg):
         why = None
         if msg.get("t") != "hello" or msg.get("v") != VERSION:
-            why = "A két játék verziója eltér."
+            why = "The two game versions do not match."
         elif self.phase != "lobby":
-            why = "A játszma már elkezdődött."
+            why = "The match has already started."
         elif None not in self.names:
-            why = "A játszma megtelt."
+            why = "The match is full."
         if why:
             link.send(dict(t="no", why=why))
             link.close()
@@ -298,7 +298,7 @@ class Host(Session):
         slot = self.names.index(None)
         name, n = clean_name(msg.get("name", "")), 2
         base = name
-        while name in self.names:               # két egyforma név ne legyen
+        while name in self.names:               # no two names may be the same
             name, n = f"{base[:NAME_LEN - 2]} {n}", n + 1
         self.names[slot], self.links[slot] = name, link
         self.notice = ""
@@ -313,7 +313,7 @@ class Host(Session):
                         mx, my, aim, fire, bomb = m["c"]
                         old = self.inputs.get(slot)
                         c = Command(number(mx, -1, 1), number(my, -1, 1), number(aim) % TAU, bool(fire), bool(bomb))
-                        if old:                 # két képkocka közti rövid kattintás se vesszen el
+                        if old:                 # even a short click between two frames must not get lost
                             c.fire, c.bomb = c.fire or old.fire, c.bomb or old.bomb
                         self.inputs[slot] = c
                         self.held[slot] = (bool(fire), bool(bomb))
@@ -331,12 +331,12 @@ class Host(Session):
         if tank:
             self.world.hurt(tank, None, False, 99)
         if self.phase != "lobby" and len(self.seated) < 2:
-            self.to_lobby(f"{gone} kilépett, nincs elég játékos.")
+            self.to_lobby(f"{gone} left, not enough players.")
         else:
-            self.notice = f"{gone} kilépett."
+            self.notice = f"{gone} left."
             self.broadcast(dict(t="names", names=self.names, wins=self.wins, why=self.notice))
 
-    # ---- játszma ----------------------------------------------------------------
+    # ---- match ------------------------------------------------------------------
     def to_lobby(self, why=""):
         self.notice = why
         self.enter("lobby")
@@ -382,7 +382,7 @@ class Host(Session):
         cmds = [self.inputs.get(i) or Command() for i in range(SEATS)]
         cmds[self.slot] = cmd
         w.step(cmds, dt)
-        for slot, c in self.inputs.items():     # a lenyomva tartott gomb marad, az egyszeri kattintás elfogyott
+        for slot, c in self.inputs.items():     # a held button stays, a single click is used up
             c.fire, c.bomb = self.held[slot]
         if w.events:
             self.broadcast(dict(t="e", e=[[n, round(x, 1), round(y, 1), d.slot if n == "death" else d]
@@ -392,7 +392,7 @@ class Host(Session):
         if over or self.tick % 2:
             data = pack(self.snapshot())
             for link in self.links.values():
-                if len(link.out) < 8192:        # lassú vonalon inkább kihagyunk pár képet
+                if len(link.out) < 8192:        # on a slow line it is better to skip a few frames
                     link.send(data)
         if over:
             self.winner = w.winner
@@ -415,7 +415,7 @@ class Guest(Session):
     def __init__(self, name, host, port=PORT):
         super().__init__(name)
         self.link, self.closed, self.beat, self.stale = None, False, 0.0, 0.0
-        self.result = []            # a háttérszál ide teszi a kapcsolatot vagy a hibát
+        self.result = []            # the background thread puts the connection or the error here
         threading.Thread(target=self.connect, args=(host, port), daemon=True).start()
 
     def connect(self, host, port):
@@ -425,7 +425,7 @@ class Guest(Session):
             self.result.append(e)
             return
         self.result.append(sock)
-        if self.closed:             # közben meggondolta magát
+        if self.closed:             # the player changed their mind in the meantime
             sock.close()
 
     def close(self):
@@ -445,7 +445,7 @@ class Guest(Session):
                     raise OSError
                 self.link = Link(self.result[0], 1 << 18)
             except OSError:
-                self.error = "Nem sikerült csatlakozni. Ellenőrizd a címet és a tűzfalat."
+                self.error = "Could not connect. Check the address and the firewall."
                 return
             self.link.send(dict(t="hello", v=VERSION, name=self.name))
         self.fresh = False
@@ -455,14 +455,14 @@ class Guest(Session):
         except BAD:
             self.link.close()
         if not self.link.alive:
-            self.error = self.error or "Megszakadt a kapcsolat a házigazdával."
+            self.error = self.error or "Lost connection to the host."
             return
         if self.phase == "play":
             if not self.fresh:
                 self.coast(dt)
             me = self.me
             if me and me.alive:
-                me.aim = cmd.aim if cmd.aim is not None else me.aim     # a saját torony azonnal fordul
+                me.aim = cmd.aim if cmd.aim is not None else me.aim     # the player's own turret turns immediately
                 self.link.send(dict(t="i", c=[round(cmd.mx, 3), round(cmd.my, 3), round(me.aim, 3),
                                               int(bool(cmd.fire)), int(bool(cmd.bomb))]))
         self.beat += dt
@@ -473,7 +473,7 @@ class Guest(Session):
     def roster(self, m):
         names = [None if n is None else clean_name(n) for n in m["names"]]
         if len(names) != SEATS:
-            raise ValueError("hibás névsor")
+            raise ValueError("bad roster")
         self.names = names
         self.notice = str(m.get("why", ""))[:80]
         if "wins" in m:
@@ -482,7 +482,7 @@ class Guest(Session):
     def score(self, m):
         wins = [int(number(v, 0, GOAL)) for v in m["wins"]]
         if len(wins) != SEATS:
-            raise ValueError("hibás állás")
+            raise ValueError("bad score")
         self.wins = wins
 
     def apply(self, m):
@@ -523,7 +523,7 @@ class Guest(Session):
             elif name == "crate":
                 if w.tile(x, y) == "+":
                     w.break_crate(int(x // T), int(y // T))
-                continue                        # a break_crate már felvette az eseményt
+                continue                        # break_crate has already recorded the event
             elif name in ("bounce", "fizzle") and data is not None:
                 data = (range(W)[data[0]], range(H)[data[1]])
             w.events.append((str(name), x, y, data))
@@ -545,9 +545,9 @@ class Guest(Session):
         self.fresh, self.stale = True, 0.0
 
     def coast(self, dt):
-        """Két állapot között mindenki halad tovább a legutóbbi sebességével."""
+        """Between two states everyone keeps moving at their latest velocity."""
         self.stale += dt
-        if self.stale > .15:        # elakadt a vonal: inkább álljon a kép, mint hogy kitaláljuk
+        if self.stale > .15:        # the line has stalled: better to freeze the picture than to make things up
             return
         w = self.world
         w.time += dt

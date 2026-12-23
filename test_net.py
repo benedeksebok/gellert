@@ -1,4 +1,4 @@
-"""Hálózati tesztek valódi kapcsolatokkal, ablak nélkül: python3 -m unittest"""
+"""Network tests with real connections, without a window: python3 -m unittest"""
 import math
 import random
 import socket
@@ -25,7 +25,7 @@ class Arenas(unittest.TestCase):
             for i, c in enumerate(CORNERS):
                 self.assertEqual(g[c[1]][c[0]], ".")
                 self.assertIn(c, area, lv["name"])
-                for d in CORNERS[:i]:       # kezdéskor senki nem látja a másikat
+                for d in CORNERS[:i]:       # nobody can see anyone else at the start
                     self.assertFalse(w.line_clear(*((v + .5) * T for v in c + d)), (lv["name"], c, d))
 
 
@@ -80,7 +80,7 @@ class Network(unittest.TestCase):
     def until(self, done, cmds=None, seconds=8):
         end = time.monotonic() + seconds
         while not done():
-            self.assertLess(time.monotonic(), end, "időtúllépés")
+            self.assertLess(time.monotonic(), end, "timed out")
             self.spin(cmds)
             time.sleep(.0005)
 
@@ -99,11 +99,11 @@ class Network(unittest.TestCase):
         self.until(lambda: None not in a.names)
         self.assertEqual(a.names, ["Anna", "Béla", "Béla 2", "x" * 12])
         self.assertEqual([a.slot, b.slot, c.slot], [1, 2, 3])
-        self.assertIn("megtelt", self.join("D").error)
+        self.assertIn("full", self.join("D").error)
         c.close()
         self.until(lambda: self.host.names[3] is None)
         self.host.start()
-        self.assertIn("elkezdődött", self.join("E").error)
+        self.assertIn("already started", self.join("E").error)
 
     def test_finder(self):
         f = Finder(self.host.port)
@@ -126,7 +126,7 @@ class Network(unittest.TestCase):
         self.until(lambda: abs(g.me.x - tank.x) < 1 and g.world.shells)
 
     def test_full_match_stays_in_sync(self):
-        """Három véletlen robot végigjátssza a meccset; a vendégek ugyanazt látják, mint a házigazda."""
+        """Three random robots play the whole match; the guests see the same as the host."""
         a, b = self.join("Béla"), self.join("Cili")
         rng, keep = random.Random(3), {}
 
@@ -148,7 +148,7 @@ class Network(unittest.TestCase):
 
         net.INTRO, net.PAUSE, old = .05, .3, (net.INTRO, net.PAUSE)
         try:
-            for _ in range(2):              # visszavágó is kell, hogy nullázódjon az állás
+            for _ in range(2):              # a rematch is needed too, to check that the score resets
                 self.host.start()
                 self.assertEqual(sum(self.host.wins), 0)
                 seen = 0

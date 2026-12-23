@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gellert – pattogós tankcsata  Indítás: python3 main.py"""
+"""Gellert – a tank battle with bouncing shots. Run: python3 main.py"""
 import json
 import math
 import os
@@ -17,34 +17,34 @@ from online import ONLINE, Online
 from ui import BAR, MENU, SIZE, UI
 from world import SPECS, TAU, T, Command, World, adiff
 
-SAVE = Path(__file__).with_name("mentes.json")
+SAVE = Path(__file__).with_name("save.json")
 ICON = Path(__file__).with_name("icon.png")
 DT = 1 / 60
-WIN_DELAY = 3.0             # ennyi másodperc múlva jelenik meg a „Pálya teljesítve” felirat
-DUST = (196, 164, 126)      # a felvert por színe
-SPRAY = (170, 216, 232)     # a felfröccsenő víz színe
+WIN_DELAY = 3.0             # seconds before the "Level complete" message appears
+DUST = (196, 164, 126)      # colour of the dust kicked up
+SPRAY = (170, 216, 232)     # colour of the splashing water
 
 
 class Game(Online, UI):
     def __init__(self):
-        os.environ.setdefault("SDL_WINDOWS_DPI_SCALING", "1")   # Windowson is a valódi képpontokra rajzoljon
-        os.environ.setdefault("SDL_RENDER_VSYNC", "1")          # minden kép a kijelző ütemére jelenjen meg
+        os.environ.setdefault("SDL_WINDOWS_DPI_SCALING", "1")   # draw to real pixels on Windows too
+        os.environ.setdefault("SDL_RENDER_VSYNC", "1")          # show every frame in step with the display
         pygame.init()
         self.window = pygame.Window("Gellert", SIZE, resizable=True, allow_high_dpi=True)
         self.window.minimum_size = SIZE[0] // 2, SIZE[1] // 2
         self.full = False
-        self.last, self.hulls, self.rolls, self.blend = {}, {}, {}, 1.0   # az előző lépés helyzetei a köztes képekhez
-        try:                        # az ablak és a Dock ikonja
+        self.last, self.hulls, self.rolls, self.blend = {}, {}, {}, 1.0   # positions at the previous step, for the in-between frames
+        try:                        # window and Dock icon
             self.window.set_icon(pygame.image.load(ICON))
         except (OSError, pygame.error):
             pass
         self.clock, self.art, self.audio = pygame.time.Clock(), Art(), Audio()
         self.pads = {}
-        self.save = dict(best=0, unlocked=1, name="Játékos", address="")
+        self.save = dict(best=0, unlocked=1, name="Player", address="")
         try:
             data = json.loads(SAVE.read_text())
             self.save.update(best=int(data["best"]), unlocked=max(1, int(data["unlocked"])),
-                             name=str(data.get("name", "Játékos"))[:12], address=str(data.get("address", ""))[:60])
+                             name=str(data.get("name", "Player"))[:12], address=str(data.get("address", ""))[:60])
         except (OSError, ValueError, KeyError, TypeError):
             pass
         self.cursor = self.start = 0
@@ -57,7 +57,7 @@ class Game(Online, UI):
         self.init_online()
         self.to_menu()
 
-    # ---- bemutató a menü mögött -----------------------------------------------
+    # ---- demo behind the menu -------------------------------------------------
     def to_menu(self):
         self.state = "menu"
         self.start = min(self.start, self.save["unlocked"] - 1)
@@ -73,7 +73,7 @@ class Game(Online, UI):
         self.art.clear_tracks()
 
     def demo_commands(self):
-        """Egyszerű robotpilóta a két bemutató tanknak."""
+        """Simple autopilot for the two demo tanks."""
         out = []
         for p in self.world.players:
             goal = self.goals[p.slot]
@@ -89,7 +89,7 @@ class Game(Online, UI):
             out.append(Command(*move, aim, hit is not None and hit.team == 1))
         return out
 
-    # ---- játékmenet -------------------------------------------------------
+    # ---- gameplay ---------------------------------------------------------
     def new_run(self, players):
         self.players, self.index, self.lives = players, self.start, 3
         self.score, self.kills, self.shown = [0, 0], [0, 0], [0.0, 0.0]
@@ -122,7 +122,7 @@ class Game(Online, UI):
         self.audio.play("win" if won else "lose")
         self.state, self.timer = ("won" if won else "lost" if self.lives else "over"), 2.0
         self.opened = self.t
-        if won:                     # a felirat késve jelenik meg, utána ugyanannyi ideig látszik
+        if won:                     # the message appears late, then stays up for the usual time
             self.timer += WIN_DELAY
             self.opened += WIN_DELAY
 
@@ -133,7 +133,7 @@ class Game(Online, UI):
             pass
 
     def commands(self, me=None):
-        """A két helyi játékos parancsa. me: az egérrel irányított tank, ha nem az első."""
+        """Commands of the two local players. me: the mouse-controlled tank, if it is not the first one."""
         k, mouse = pygame.key.get_pressed(), pygame.mouse.get_pressed()
         mx, my = self.mouse()
         online, me = me is not None, me or self.world.players[0]
@@ -142,12 +142,12 @@ class Game(Online, UI):
                      math.atan2(my - BAR - me.y, mx - me.x),
                      (mouse[0] and not self.hold) or k[pygame.K_SPACE] or self.fire_edge, self.bomb_edge or k[pygame.K_e])
         self.fire_edge = self.bomb_edge = False
-        if mouse[2] and me.alive and not (c1.mx or c1.my):     # jobb gomb: a kurzor felé hajt
+        if mouse[2] and me.alive and not (c1.mx or c1.my):     # right button: drive towards the cursor
             c1.mx, c1.my = self.world.steer(me, mx, my - BAR)
         self.p2_aim += (k[pygame.K_PERIOD] - k[pygame.K_COMMA]) * 2.8 * DT
         c2 = Command(k[pygame.K_RIGHT] - k[pygame.K_LEFT], k[pygame.K_DOWN] - k[pygame.K_UP],
                      self.p2_aim, k[pygame.K_RETURN], k[pygame.K_RSHIFT])
-        # kontroller: egy játékosnál az 1., kettőnél a 2. tankot irányítja
+        # controller: drives tank 1 with one player, tank 2 with two
         for pad in list(self.pads.values())[:1]:
             ax = lambda i: pad.get_axis(i) if i < pad.get_numaxes() and abs(pad.get_axis(i)) > .2 else 0
             bt = lambda i: i < pad.get_numbuttons() and pad.get_button(i)
@@ -161,7 +161,7 @@ class Game(Online, UI):
         return [c1, c2]
 
     def consume_events(self):
-        for s in self.world.shells:         # füstcsík a lövések mögött
+        for s in self.world.shells:         # smoke trail behind the shots
             if int(s.age * 32) != int((s.age - DT) * 32):
                 v = math.hypot(s.vx, s.vy)
                 self.puff(s.x - s.vx / v * 9, s.y - s.vy / v * 9, 1, 7, .75, 5,
@@ -175,7 +175,7 @@ class Game(Online, UI):
                 self.puff(x, y, 22, 24, 1.5, 75, (120, 110, 110))
             elif name == "fizzle":
                 self.puff(x, y, 4, 9, .6, 30)
-            if name in ("fizzle", "bounce") and data:       # data: az eltalált falcsempe
+            if name in ("fizzle", "bounce") and data:       # data: the wall tile that was hit
                 self.art.mark_hit(x, y, data, name == "fizzle")
             elif name in ("boom", "death"):
                 self.art.mark_blast(x, y, self.world.grid, name == "boom")
@@ -191,7 +191,7 @@ class Game(Online, UI):
                 self.shake = max(self.shake, 12)
             elif name == "score":
                 pts, charged = data
-                self.texts.append([x, y, 1.2, f"Gellert! +{pts}" if charged else f"+{pts}",
+                self.texts.append([x, y, 1.2, f"Ricochet! +{pts}" if charged else f"+{pts}",
                                    GOLD if charged else CREAM])
             else:
                 col, n = {"fire": (CREAM, 5), "bounce": (GOLD, 8), "shield": (CREAM, 12), "fizzle": (CREAM, 6),
@@ -200,10 +200,10 @@ class Game(Online, UI):
         self.world.events.clear()
 
     def kick_dust(self):
-        """Por a haladó tankok mögött: gyorsabb tank sűrűbben veri fel."""
+        """Dust behind moving tanks: a faster tank kicks up more of it."""
         for t in self.world.tanks:
             v = math.hypot(t.vx, t.vy)
-            if self.world.wet(t):       # a vízben por helyett fröccsenés
+            if self.world.wet(t):       # splashes instead of dust in the water
                 if v > 8 and random.random() < .3:
                     a = random.uniform(0, math.tau)
                     c, s = math.cos(a), math.sin(a)
@@ -281,7 +281,7 @@ class Game(Online, UI):
         self.engine_sound()
 
     def engine_sound(self):
-        """A haladó tankok motorja; a saját tank hangosabb a többinél."""
+        """Engines of the moving tanks; the player's own tank is louder than the others."""
         own, others = [], []
         net = self.state == "net"
         if self.state == "play" or net and self.session.phase == "play":
@@ -299,9 +299,9 @@ class Game(Online, UI):
         elif self.state == "won":
             self.load()
         elif self.state == "lost":
-            self.load(self.world.survivors())   # a kilőtt gépek nem térnek vissza
+            self.load(self.world.survivors())   # destroyed machines do not come back
 
-    # ---- bemenet -------------------------------------------------------------
+    # ---- input ---------------------------------------------------------------
     def event(self, e):
         if e.type == pygame.QUIT:
             return False
@@ -323,19 +323,19 @@ class Game(Online, UI):
                 self.fire_edge |= e.button == 1
                 self.bomb_edge |= e.button == 2
             elif self.state in ("intro", "won", "lost") and e.button == 1:
-                if self.t - self.opened > .4:   # a csata utolsó kattintásai még ne zárják be
-                    self.hold = True            # ez a kattintás még ne lőjön
+                if self.t - self.opened > .4:   # the last clicks of the battle must not dismiss it
+                    self.hold = True            # this click must not fire yet
                     self.advance()
             elif self.state in ("pause", "over") and e.button == 1:
                 for r, code in self.hot:
                     if r.collidepoint(e.pos):
-                        self.hold = True        # ez a kattintás még ne lőjön
+                        self.hold = True        # this click must not fire yet
                         return self.key(code)
             elif self.state == "menu" and e.button == 1:
                 for i in range(MENU):
                     if self.menu_rect(i).collidepoint(e.pos):
                         self.cursor = i
-                        if i == 3 and 320 <= e.pos[0] - self.menu_rect(i).x < 359:   # balra nyíl
+                        if i == 3 and 320 <= e.pos[0] - self.menu_rect(i).x < 359:   # left arrow
                             self.start = (self.start - 1) % self.save["unlocked"]
                             return True
                         return self.choose()
@@ -344,7 +344,7 @@ class Game(Online, UI):
         return True
 
     def toggles(self, k):
-        """A mindenhol működő kapcsolók; igaz, ha a billentyű ilyen volt."""
+        """Toggles that work everywhere; true if the key was one of them."""
         if k == pygame.K_m:
             self.audio.toggle()
         elif k == pygame.K_z:
@@ -354,9 +354,9 @@ class Game(Online, UI):
                 if self.full:
                     self.window.set_windowed()
                 else:
-                    self.window.set_fullscreen(True)    # True: az asztal felbontásán
+                    self.window.set_fullscreen(True)    # True: at the desktop resolution
                 self.full = not self.full
-            except pygame.error:        # a rendszer elutasíthatja, például ha az ablak a háttérben van
+            except pygame.error:        # the system may refuse, for example when the window is in the background
                 pass
         elif k == pygame.K_t:
             self.guide = not self.guide
@@ -395,7 +395,7 @@ class Game(Online, UI):
         elif self.state in ("intro", "won", "lost"):
             if k == pygame.K_ESCAPE:
                 self.to_menu()
-            elif k == pygame.K_RETURN and self.t >= self.opened:    # a késleltetett felirat előtt még ne
+            elif k == pygame.K_RETURN and self.t >= self.opened:    # not before the delayed message appears
                 self.advance()
         return True
 
@@ -410,16 +410,16 @@ class Game(Online, UI):
             return False
         return True
 
-    # ---- rajzolás ---------------------------------------------------------------
+    # ---- drawing ----------------------------------------------------------------
     def draw_world(self, dim=0):
-        """A játéktér; dim: hányszoros sötétítés kerüljön rá a menük mögött."""
+        """The playing field; dim: how many layers of darkening to put on it behind the menus."""
         v, w, art, k = self.view, self.world, self.art, self.k
         dx = dy = 0
         if self.shake:
             dx, dy = (round(random.uniform(-.5, .5) * self.shake) for _ in "xy")
         at = lambda x, y: ((x + dx) * k, (y + BAR + dy) * k)
         pose = {t: self.pose(t) for t in w.tanks}
-        # a talaj logikai felbontásban készül, és egyben nagyítjuk
+        # the ground is drawn at logical resolution and scaled up in one go
         v.blit(art.board(w.grid), (0, 0))
         v.blit(art.marks, (0, 0))
         v.blit(art.tracks, (0, 0))
@@ -429,13 +429,13 @@ class Game(Online, UI):
                 art.light(v, pose[p][0], pose[p][1], 90, (26, 34, 30))
         self.base.fill(INK)
         self.base.blit(v, (dx, BAR + dy))
-        if dim:                     # a menük mögött a mozgó elemeket egyenként sötétítjük, az egész kép drága lenne
+        if dim:                     # behind the menus moving elements are darkened one by one, doing the whole image would be expensive
             art.smoke(self.base, self.smoke, 1, dx, BAR + dy)
             self.dim(dim)
         art.clear = (lambda x: self.clear(x / k, dim)) if dim else None
         s = self.screen
         pygame.transform.smoothscale(self.base, s.get_size(), s)
-        # ami mozog, az már a kijelző valódi képpontjain
+        # anything that moves is drawn on the real pixels of the display
         for b in w.bombs:
             art.bomb(s, b, at(b.x, b.y))
         if self.guide and self.state in ("play", "intro", "net"):
@@ -460,27 +460,27 @@ class Game(Online, UI):
         art.clear = None
         if self.state == "intro":
             for p in w.players:
-                self.text(f"{p.slot + 1}. játékos", 24, p.x, p.y + BAR - 36, PLAYER[p.slot])
+                self.text(f"Player {p.slot + 1}", 24, p.x, p.y + BAR - 36, PLAYER[p.slot])
 
-    # ---- köztes helyzetek --------------------------------------------------------
-    # A játék 60 egyforma lépést tesz másodpercenként, a kép viszont a kijelző ütemében készül. A rajz ezért
-    # az utolsó két lépés között félúton (self.blend) mutat mindent, így a mozgás egyenletes marad.
+    # ---- in-between positions ----------------------------------------------------
+    # The game takes 60 equal steps per second, but frames are drawn at the pace of the display. Drawing therefore
+    # shows everything part-way between the last two steps (self.blend), which keeps the motion smooth.
     def remember(self):
-        """Minden lépés előtt: hol tartanak most a szereplők."""
+        """Before every step: where everyone is right now."""
         self.hulls = {t: self.hulls.get(t, t.hull) for t in self.world.tanks}
         self.rolls = {t: self.rolls.get(t, (0.0, 0.0)) for t in self.world.tanks}
         self.last = {t: (t.x, t.y, self.hulls[t], t.aim, self.rolls[t]) for t in self.world.tanks}
         self.last.update({s: (s.x, s.y) for s in self.world.shells})
 
     def follow_hulls(self):
-        """A rajzolt test tolatáskor nem pördül meg: a hull irányát vagy az ellentettjét követi, a közelebbit."""
+        """The drawn hull does not spin round when reversing: it follows the hull direction or its opposite, whichever is closer."""
         self.hulls = {t: self.follow(self.hulls.get(t, t.hull), t.hull) for t in self.world.tanks}
         for t, hull in self.hulls.items():
             if t not in self.last:
                 continue
             x, y, h, _, (left, right) = self.last[t]
             dx, dy, size = t.x - x, t.y - y, 1.25 if t.kind == "tolgy" else 1
-            if math.hypot(dx, dy) < T:      # a kerekek a test irányában megtett úttal és a fordulással gördülnek
+            if math.hypot(dx, dy) < T:      # the wheels roll with the distance covered along the hull and with turning
                 ahead, turn = (dx * math.cos(hull) + dy * math.sin(hull)) / size, adiff(hull, h) * 13
                 self.rolls[t] = left + (ahead + turn) / WHEEL, right + (ahead - turn) / WHEEL
 
@@ -489,23 +489,23 @@ class Game(Online, UI):
         return shown + (hull - shown + math.pi / 2) % math.pi - math.pi / 2
 
     def pose(self, t):
-        """A tank rajzolandó helye, testének és tornyának iránya, bal és jobb kerekeinek elfordulása."""
+        """Where to draw the tank, the directions of its hull and turret, and the rotation of its left and right wheels."""
         hull = self.hulls.get(t, t.hull)
         rolls = self.rolls.get(t, (0.0, 0.0))
         x, y, h, a, old = self.last.get(t, (t.x, t.y, hull, t.aim, rolls))
-        if math.hypot(t.x - x, t.y - y) > T:        # áthelyezés, nem mozgás
+        if math.hypot(t.x - x, t.y - y) > T:        # relocation, not movement
             return t.x, t.y, hull, t.aim, rolls
         k = self.blend
         return (x + (t.x - x) * k, y + (t.y - y) * k, h + adiff(hull, h) * k, a + adiff(t.aim, a) * k,
                 tuple(p + (q - p) * k for p, q in zip(old, rolls)))
 
     def shell_pos(self, s):
-        # új vagy a hálózatról frissült lövedéknek nincs előző helye: a sebességéből számoljuk
+        # a shell that is new or was updated from the network has no previous position: work it out from its velocity
         x, y = self.last.get(s, (s.x - s.vx * DT, s.y - s.vy * DT))
         return x + (s.x - x) * self.blend, y + (s.y - y) * self.blend
 
     def draw_guide(self, p, pose, at):
-        """Pontsor az utolsó visszapattanásig, és egy kicsit utána."""
+        """A row of dots up to the last bounce, and a little beyond."""
         pts, _ = self.world.trace(pose[0], pose[1], pose[3], p.spec.bounces)
         budget, off = 1000.0, 34.0
         for n, (a, b) in enumerate(zip(pts, pts[1:])):
@@ -525,7 +525,7 @@ class Game(Online, UI):
 
     def run(self):
         left, alive, then = 0.0, True, time.perf_counter()
-        # a képek ütemét a kijelző adja; a felső korlát csak akkor számít, ha az nem várakoztat
+        # the display sets the frame rate; the upper limit only matters if it does not make us wait
         cap = max([60, *pygame.display.get_desktop_refresh_rates()]) + 10
         while alive:
             self.clock.tick(cap)

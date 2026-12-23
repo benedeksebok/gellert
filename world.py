@@ -1,4 +1,4 @@
-"""A játék szimulációja. Nem függ a pygame-től, így ablak nélkül is tesztelhető."""
+"""The simulation of the game. It does not depend on pygame, so it can be tested without a window."""
 import heapq
 import math
 import random
@@ -6,13 +6,13 @@ from dataclasses import dataclass, field
 
 from levels import CORNERS, H, SPAWNS, W, build_grid
 
-T = 48                      # csempeméret (képpont)
-R = 17                      # tank sugara
+T = 48                      # tile size (pixels)
+R = 17                      # tank radius
 TAU = math.tau
-BLAST = 98                  # magbomba hatósugara
+BLAST = 98                  # blast radius of a seed bomb
 FUSE = 6.0
-ROUND = 120                 # a hálózati kör leghosszabb ideje (másodperc)
-WADE = 3                    # a vízben ennyiszer lassabb a tank
+ROUND = 120                 # longest duration of a network round (seconds)
+WADE = 3                    # how many times slower a tank is in water
 
 
 @dataclass(frozen=True)
@@ -23,7 +23,7 @@ class Spec:
     bounces: int = 1
     max_shells: int = 1
     cooldown: float = 2.0
-    turn: float = 2.2       # toronyforgás (rad/s)
+    turn: float = 2.2       # turret turning speed (rad/s)
     bombs: int = 0
     hp: int = 1
     points: int = 100
@@ -34,14 +34,14 @@ class Spec:
 
 
 SPECS = {
-    "player": Spec("Játékos", 135, 290, 2, 5, .16, 99, bombs=2),
-    "csira": Spec("Csíra", 55, 215, 0, 1, 2.2, 1.5, move="wander"),
-    "tovis": Spec("Tövis", 0, 230, 0, 3, 2.8, 1.5, points=150, fan=3),
-    "inda": Spec("Inda", 60, 260, 2, 2, 2.0, 2.6, points=250, move="wander"),
-    "spora": Spec("Spóra", 95, 220, 0, 1, 3.2, 1.8, bombs=3, points=200, move="wander"),
-    "kereg": Spec("Kéreg", 48, 240, 1, 2, 2.2, 1.3, points=300, move="hunt", shield=True),
-    "szitakoto": Spec("Szitakötő", 125, 370, 0, 2, 1.7, 3.2, points=300, move="hunt", lead=True),
-    "tolgy": Spec("Öreg Tölgy", 34, 240, 1, 16, 1.5, 1.6, hp=6, points=1500, fan=3, move="hunt"),
+    "player": Spec("Player", 135, 290, 2, 5, .16, 99, bombs=2),
+    "csira": Spec("Sprout", 55, 215, 0, 1, 2.2, 1.5, move="wander"),
+    "tovis": Spec("Thorn", 0, 230, 0, 3, 2.8, 1.5, points=150, fan=3),
+    "inda": Spec("Vine", 60, 260, 2, 2, 2.0, 2.6, points=250, move="wander"),
+    "spora": Spec("Spore", 95, 220, 0, 1, 3.2, 1.8, bombs=3, points=200, move="wander"),
+    "kereg": Spec("Bark", 48, 240, 1, 2, 2.2, 1.3, points=300, move="hunt", shield=True),
+    "szitakoto": Spec("Dragonfly", 125, 370, 0, 2, 1.7, 3.2, points=300, move="hunt", lead=True),
+    "tolgy": Spec("Old Oak", 34, 240, 1, 16, 1.5, 1.6, hp=6, points=1500, fan=3, move="hunt"),
 }
 
 
@@ -50,9 +50,9 @@ class Tank:
     kind: str
     x: float
     y: float
-    team: int               # 0 = játékosok, 1 = üvegház
+    team: int               # 0 = players, 1 = greenhouse
     slot: int = 0
-    origin: int = -1        # sorszám a pálya ellenféllistájában
+    origin: int = -1        # index in the level's list of enemies
     hull: float = 0.0
     aim: float = 0.0
     hp: int = 1
@@ -65,7 +65,7 @@ class Tank:
     recoil: float = 0.0
     burst: float = 6.0
     think: float = 0.0
-    want: float = 0.0       # ahova a tornyot fordítja
+    want: float = 0.0       # where it is turning the turret
     locked: bool = False
     goal: tuple = None
     repath: float = 0.0
@@ -124,7 +124,7 @@ class World:
     def __init__(self, level, players=1, survivors=None, seed=None):
         self.rng = random.Random(seed)
         self.grid = build_grid(level)
-        self.events = []    # (név, x, y, adat) – a kirajzolás és a hang olvassa
+        self.events = []    # (name, x, y, data) – read by the drawing and the sound
         self.shells, self.bombs = [], []
         self.players = [Tank("player", (x + .5) * T, (y + .5) * T, 0, slot=i)
                         for i, (x, y) in enumerate(SPAWNS[:players])]
@@ -140,7 +140,7 @@ class World:
         self.kills = [0, 0]
         self.time = 0.0
 
-    # ---- állapot -------------------------------------------------------
+    # ---- state ---------------------------------------------------------
     @property
     def tanks(self):
         return [t for t in self.players + self.enemies if t.alive]
@@ -174,9 +174,9 @@ class World:
         return not any(self.wall(ax + (bx - ax) * i / n, ay + (by - ay) * i / n)
                        for i in range(n + 1))
 
-    # ---- lövedékpálya ----------------------------------------------------
+    # ---- shell path ------------------------------------------------------
     def advance(self, x, y, vx, vy, dt):
-        """Egy kis lépés tengelyenkénti visszaverődéssel -> x, y, vx, vy, ütközés, csempe."""
+        """One small step, reflecting on each axis -> x, y, vx, vy, collision, tile."""
         hit = None
         nx = x + vx * dt
         edge = nx + math.copysign(4, vx)
@@ -189,7 +189,7 @@ class World:
         return nx, ny, vx, vy, hit
 
     def trace(self, x, y, angle, bounces, max_len=1100):
-        """Előre lejátssza a lövést. Visszaadja a töréspontokat és az eltalált tankot."""
+        """Plays the shot in advance. Returns the turning points and the tank that was hit."""
         step = 9
         vx, vy = math.cos(angle) * step, math.sin(angle) * step
         pts, targets, me = [(x, y)], self.tanks, None
@@ -201,7 +201,7 @@ class World:
             if hit:
                 pts.append((x, y))
                 bounces -= 1
-                if bounces < 0 or self.grid[hit[1]][hit[0]] == "+":    # a láda elnyeli a lövést
+                if bounces < 0 or self.grid[hit[1]][hit[0]] == "+":    # the crate absorbs the shot
                     return pts, None
             for t in targets:
                 if (t is not me or len(pts) > 1) and (t.x - x) ** 2 + (t.y - y) ** 2 < (t.radius + 2) ** 2:
@@ -210,7 +210,7 @@ class World:
         pts.append((x, y))
         return pts, None
 
-    # ---- műveletek -------------------------------------------------------
+    # ---- actions ---------------------------------------------------------
     def fire(self, t, angle=None, forced=False):
         s = t.spec
         live = sum(1 for b in self.shells if b.owner is t and b.alive)
@@ -221,7 +221,7 @@ class World:
         for k in range(n):
             a = base + (k - (n - 1) / 2) * .26
             x, y = t.x, t.y
-            for _ in range(13):     # a csőtorkolatig, de falon át soha
+            for _ in range(13):     # up to the muzzle, but never through a wall
                 qx, qy = x + math.cos(a) * 2, y + math.sin(a) * 2
                 if self.wall(qx + math.copysign(4, math.cos(a)), qy) or \
                         self.wall(qx, qy + math.copysign(4, math.sin(a))):
@@ -279,7 +279,7 @@ class World:
         self.grid[j][i] = "."
         self.events.append(("crate", (i + .5) * T, (j + .5) * T, None))
 
-    # ---- mozgás ------------------------------------------------------------
+    # ---- movement ----------------------------------------------------------
     def push_out(self, t):
         ci, cj, r = int(t.x // T), int(t.y // T), t.radius
         for j in range(max(0, cj - 1), min(H, cj + 2)):
@@ -299,7 +299,7 @@ class World:
         n = math.hypot(mx, my)
         if n > .15:
             a = math.atan2(my, mx)
-            if abs(adiff(a, t.hull)) > math.pi * .6:    # inkább tolat, mint megfordul
+            if abs(adiff(a, t.hull)) > math.pi * .6:    # reverse rather than turn round
                 t.hull += math.pi
             t.hull = turn_to(t.hull, a, 9 * dt)
             v = t.spec.speed * min(1, n) * max(0, math.cos(adiff(a, t.hull)))
@@ -320,9 +320,9 @@ class World:
             t.x, t.y = ox, oy
         t.vx, t.vy = (t.x - ox) / dt, (t.y - oy) / dt
 
-    # ---- gépi ellenfelek -----------------------------------------------------
+    # ---- computer-controlled enemies -----------------------------------------
     def route(self, t, goal):
-        """Leggyorsabb útvonal csempénként (Dijkstra); a víz annyiszor drágább, ahányszor lassabb."""
+        """Fastest route tile by tile (Dijkstra); water costs as many times more as it is slower."""
         start = (int(t.x // T), int(t.y // T))
         prev, best, heap = {start: None}, {start: 0}, [(0, start)]
         while heap:
@@ -348,7 +348,7 @@ class World:
         return path[::-1]
 
     def drivable(self, t, x, y, ok="."):
-        """Elfér-e a tank, ha egyenesen az (x, y) pontba hajt, csak az ok csempéken át?"""
+        """Does the tank fit if it drives straight to the point (x, y), only over the ok tiles?"""
         dx, dy = x - t.x, y - t.y
         d = math.hypot(dx, dy) or 1
         n, side = int(d / 8) + 1, t.radius - 1
@@ -357,13 +357,13 @@ class World:
                    for i in range(n + 1) for k in (-1, 0, 1))
 
     def steer(self, t, x, y):
-        """Irány az (x, y) pont felé a leggyorsabb úton; (0, 0), ha már ott van."""
+        """Direction towards the point (x, y) on the fastest route; (0, 0) if it is already there."""
         if math.hypot(x - t.x, y - t.y) < 10:
             return 0, 0
         gx, gy = x, y
         if not self.drivable(t, x, y):
             path = self.route(t, (int(x // T), int(y // T)))
-            if path:    # az útvonal legtávolabbi, szárazon és egyenesen elérhető pontja
+            if path:    # the farthest point of the route that can be reached dry and in a straight line
                 spots = [((i + .5) * T, (j + .5) * T) for i, j in path]
                 dry = next((p for p in reversed(spots) if self.drivable(t, *p)), None)
                 own = ((t.x // T + .5) * T, (t.y // T + .5) * T)
@@ -372,7 +372,7 @@ class World:
         return ((gx - t.x) / d, (gy - t.y) / d) if d > 1 else (0, 0)
 
     def danger(self, t):
-        """Kitérési irány a közeledő lövedékek és a bombák elől."""
+        """Direction for dodging approaching shells and bombs."""
         if t.kind not in ("inda", "szitakoto", "spora"):
             reach = 0
         else:
@@ -404,7 +404,7 @@ class World:
         foe = min(foes, key=lambda p: math.hypot(p.x - t.x, p.y - t.y))
         dist = math.hypot(foe.x - t.x, foe.y - t.y)
 
-        # célzás: néhány jelölt irány kipróbálása a valódi lövedékpályán
+        # aiming: try a few candidate directions on the real shell path
         t.think -= dt
         if t.think <= 0:
             t.think = self.rng.uniform(.1, .16)
@@ -435,9 +435,9 @@ class World:
             shoot = hit is not None and hit.team == 0
             if not shoot:
                 shoot = s.lead and t.locked and (hit is None or hit.team == 0)
-                t.cool = 0 if shoot else .1     # rövid szünet a következő próbáig
+                t.cool = 0 if shoot else .1     # short pause before the next try
 
-        # mozgás
+        # movement
         mx = my = 0
         if s.move != "still":
             flee = self.danger(t)
@@ -452,12 +452,12 @@ class World:
                         goal = (int(foe.x // T), int(foe.y // T))
                     else:
                         goal = (self.rng.randint(1, W - 2), self.rng.randint(1, H - 2))
-                    # kószálni nem megy be a tóba, de üldözni igen
+                    # does not enter a pond to wander, but does to hunt
                     dry = s.move == "hunt" or self.grid[goal[1]][goal[0]] == "."
                     t.path = self.route(t, goal) if dry else []
                 keep = 250 if t.kind == "szitakoto" else 190
                 if s.move == "hunt" and t.locked and dist < keep:
-                    if t.kind == "szitakoto":   # köröz a célpont körül
+                    if t.kind == "szitakoto":   # circles around the target
                         k = 1 if math.sin(self.time * .9 + t.origin) > 0 else -1
                         mx, my = -(foe.y - t.y) / dist * k, (foe.x - t.x) / dist * k
                 elif t.path:
@@ -477,7 +477,7 @@ class World:
         mates = any(e is not t and math.hypot(e.x - t.x, e.y - t.y) < BLAST for e in self.enemies if e.alive)
         return Command(mx, my, aim, shoot, s.bombs > 0 and dist < 420 and not mates)
 
-    # ---- egy képkocka ---------------------------------------------------------
+    # ---- one frame ------------------------------------------------------------
     def step(self, commands, dt=1 / 60):
         self.time += dt
         for t in self.tanks:
@@ -561,9 +561,9 @@ class World:
 
 
 class Duel(World):
-    """Hálózati kör: mindenki mindenki ellen, gépi ellenfelek nélkül."""
+    """Network round: free-for-all, without computer-controlled enemies."""
     def __init__(self, level, spawns):
-        """spawns: (játékos sorszáma, sarok sorszáma) párok."""
+        """spawns: pairs of (player index, corner index)."""
         super().__init__(dict(level, enemies=[]), 0)
         for slot, corner in spawns:
             x, y = ((c + .5) * T for c in CORNERS[corner])
@@ -579,7 +579,7 @@ class Duel(World):
 
     @property
     def winner(self):
-        """Az egyetlen túlélő sorszáma; None, ha döntetlen."""
+        """Index of the only survivor; None if it is a draw."""
         left = self.tanks
         return left[0].slot if len(left) == 1 else None
 
