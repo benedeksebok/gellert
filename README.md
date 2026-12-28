@@ -5,8 +5,6 @@
 
 A top-down tank battle with bouncing shots, set in an abandoned greenhouse at night, on dark parquet between log walls. Made with Python and pygame-ce, without any external image or sound files.
 
-    pip install "pygame-ce>=2.5.2"
-    python3 main.py
 
 ## Screenshots
 
