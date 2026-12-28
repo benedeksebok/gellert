@@ -57,6 +57,10 @@ nav .logo{padding-left:0;display:flex;align-items:center;gap:10px;font-weight:70
 #pond:checked~.dock [for=pond],#dragonflies:checked~.dock [for=dragonflies],#islands:checked~.dock [for=islands],#oak:checked~.dock [for=oak]{background:var(--mint);color:var(--dark)}
 #pond:focus-visible~.dock [for=pond],#dragonflies:focus-visible~.dock [for=dragonflies],#islands:focus-visible~.dock [for=islands],#oak:focus-visible~.dock [for=oak]{outline:3px solid #fff;outline-offset:2px}
 
+/* video */
+.video{padding-bottom:0}
+.video iframe{display:block;border:0;width:100%;height:auto;aspect-ratio:16/9;margin-top:36px;border-radius:8px;background:var(--main);box-shadow:0 0 0 2px var(--soft),var(--shadow)}
+
 /* machines */
 .machines{display:grid;grid-template-columns:repeat(4,1fr);gap:40px 32px;margin-top:44px}
 .machines img{width:96px;margin:0 0 12px -8px}
