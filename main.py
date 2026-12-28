@@ -18,7 +18,21 @@ from pads import Pads
 from ui import BAR, MENU, SIZE, UI
 from world import SPECS, TAU, T, Command, World, adiff
 
-SAVE = Path(__file__).with_name("save.json")
+
+
+def save_folder():
+    """The user's own folder. A packaged game unpacks next to __file__ only temporarily, so nothing may be saved there."""
+    if sys.platform == "win32":
+        base = os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming"
+    elif sys.platform == "darwin":
+        base = Path.home() / "Library" / "Application Support"
+    else:
+        base = os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share"
+    return Path(base) / "Gellert"
+
+
+SAVE = save_folder() / "save.json"
+OLD_SAVE = Path(__file__).with_name("save.json")    # where earlier versions saved
 ICON = Path(__file__).with_name("icon.png")
 DT = 1 / 60
 WIN_DELAY = 3.0             # seconds before the "Level complete" message appears
@@ -42,7 +56,7 @@ class Game(Online, Pads, UI):
         self.clock, self.art, self.audio = pygame.time.Clock(), Art(), Audio()
         self.save = dict(best=0, unlocked=1, name="Player", address="")
         try:
-            data = json.loads(SAVE.read_text())
+            data = json.loads((SAVE if SAVE.exists() else OLD_SAVE).read_text())
             self.save.update(best=int(data["best"]), unlocked=max(1, int(data["unlocked"])),
                              name=str(data.get("name", "Player"))[:12], address=str(data.get("address", ""))[:60])
         except (OSError, ValueError, KeyError, TypeError):
@@ -131,6 +145,7 @@ class Game(Online, Pads, UI):
 
     def write_save(self):
         try:
+            SAVE.parent.mkdir(parents=True, exist_ok=True)
             SAVE.write_text(json.dumps(self.save))
         except OSError:
             pass

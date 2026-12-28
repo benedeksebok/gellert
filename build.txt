@@ -17,6 +17,6 @@ rm -rf dist/dmg && mkdir -p dist/dmg && ditto dist/Gellert.app dist/dmg/Gellert.
 
 # zip for GitHub (dist/Gellert-github.zip): 
 
-py -c "import glob, os, zipfile; os.makedirs('dist', exist_ok=True); z = zipfile.ZipFile('dist/Gellert-github.zip', 'w', zipfile.ZIP_DEFLATED); [z.write(f) for p in ('*.py', 'README.md', 'build.txt', 'icon.png', 'screenshots/*.png') for f in sorted(glob.glob(p))]; z.close()"
+py -c "import glob, os, zipfile; os.makedirs('dist', exist_ok=True); z = zipfile.ZipFile('dist/Gellert-github.zip', 'w', zipfile.ZIP_DEFLATED); [z.write(f) for p in ('*.py', 'README.md', 'build.txt', 'icon.png', 'screenshots/*.png', 'docs/*.*', 'docs/images/**/*.*') for f in sorted(glob.glob(p, recursive=True))]; z.close()"
 
-python3 -c "import glob, os, zipfile; os.makedirs('dist', exist_ok=True); z = zipfile.ZipFile('dist/Gellert-github.zip', 'w', zipfile.ZIP_DEFLATED); [z.write(f) for p in ('*.py', 'README.md', 'build.txt', 'icon.png', 'screenshots/*.png') for f in sorted(glob.glob(p))]; z.close()"
+python3 -c "import glob, os, zipfile; os.makedirs('dist', exist_ok=True); z = zipfile.ZipFile('dist/Gellert-github.zip', 'w', zipfile.ZIP_DEFLATED); [z.write(f) for p in ('*.py', 'README.md', 'build.txt', 'icon.png', 'screenshots/*.png', 'docs/*.*', 'docs/images/**/*.*') for f in sorted(glob.glob(p, recursive=True))]; z.close()"

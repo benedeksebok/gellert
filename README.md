@@ -68,7 +68,12 @@ Every player can use a controller:
 - **Menus:** left stick or D-pad to select, A to confirm, B to go back. When paused, Y quits to the menu. In a network game, A on the name or address field opens an on-screen keyboard.
 - The game pauses if a controller is disconnected (except in a network game).
 
+## Saved progress
+The high score, the unlocked levels and your name are kept in `save.json`, in your own user folder:
+- Windows: `%APPDATA%\Gellert`
+- macOS: `~/Library/Application Support/Gellert`
+
 ## Files
 `main.py` window, gameplay, input · `ui.py` header, menu, panels · `world.py` rules and computer-controlled enemies · `levels.py` levels ·
-`net.py` networking · `online.py` network screens · `pads.py` controllers · `art.py` graphics · `audio.py` sound and music · `test_world.py`, `test_net.py`, `test_pads.py` tests (`python3 -m unittest`) ·
+`net.py` networking · `online.py` network screens · `pads.py` controllers · `art.py` graphics · `audio.py` sound and music · `test_world.py`, `test_net.py`, `test_pads.py`, `test_save.py` tests (`python3 -m unittest`) ·
 `icon.png` icon, drawn by `make_icon.py`

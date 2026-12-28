@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gellert</title>
+<meta name="description" content="Gellert is a top-down tank battle with bouncing shots for macOS and Windows, for one to four players.">
+<meta name="theme-color" content="#171b2e">
+<meta property="og:title" content="Gellert">
+<meta property="og:description" content="A tank battle with bouncing shots, for one to four players.">
+<meta property="og:image" content="images/share.jpg">
+<link rel="icon" href="images/icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body id="top">
+<header class="bar"><div class="floor">
+  <nav aria-label="Page">
+    <a class="logo" href="#top"><img src="images/icon.png" alt="" width="40" height="40">Gellert</a>
+    <a href="#machines">Machines</a><a href="#rules">Rules</a><a href="#network">Network</a><a href="#controls">Controls</a><a href="#download">Download</a>
+  </nav>
+</div></header>
+
+<div class="band floor top">
+  <div class="intro">
+    <div>
+      <h1>Gellert</h1>
+      <p>A tank battle with bouncing shots, set in an abandoned greenhouse at night. Play alone, side by side or over the network.</p>
+    </div>
+    <p class="get"><a class="btn" href="https://github.com/benedeksebok/gellert/releases/download/app/Gellert.dmg">Download for Mac</a><a class="btn alt" href="https://github.com/benedeksebok/gellert/releases/download/app/Gellert.exe">Download for Windows</a></p>
+  </div>
+</div>
+
+<main>
+<section class="levels" aria-label="Four of the levels">
+  <input type="radio" name="level" id="pond">
+  <input type="radio" name="level" id="dragonflies">
+  <input type="radio" name="level" id="islands">
+  <input type="radio" name="level" id="oak" checked>
+  <div class="stage">
+    <img class="pond" src="images/pond.webp" alt="A battle on the level Fish Pond, seen from above" width="2304" height="1344">
+    <img class="dragonflies" src="images/dragonflies.webp" alt="A battle on the level Dragonflies, seen from above" width="2304" height="1344">
+    <img class="islands" src="images/islands.webp" alt="A battle on the level Islands, seen from above" width="2304" height="1344">
+    <img class="oak" src="images/oak.webp" alt="A battle on the level The Old Oak, seen from above" width="2304" height="1344" fetchpriority="high">
+  </div>
+  <div class="dock">
+    <div class="tabs"><label for="pond">Fish Pond</label><label for="dragonflies">Dragonflies</label><label for="islands">Islands</label><label for="oak">The Old Oak</label></div>
+    <div class="notes"><p class="pond">Tanks crawl through the water, but shots fly straight over it.</p><p class="dragonflies">They are fast, and they aim where you are heading.</p><p class="islands">Ponds, crates and log walls, with an enemy behind each of them.</p><p class="oak">It takes six hits, and fires in every direction at once.</p></div>
+  </div>
+</section>
+
+<section class="band two">
+  <div><h2>The best shot goes round the corner</h2></div>
+  <p><i>Gellert</i> is the Hungarian word for a ricochet. Your shots bounce off two walls and fizzle out at the third, and the dotted line shows the way they will go. A shot heats up when it bounces: it gets through shields and is worth twice the points.</p>
+</section>
+<img class="full" src="images/ricochet.webp" alt="The player’s tank among log walls, its aim line bouncing, right after a ricochet hit worth 200 points" width="2304" height="1344" loading="lazy">
+
+<section class="band" id="machines">
+  <h2>Seven machines want you out</h2>
+  <p class="lead">Each one moves and shoots in its own way. Destroy them all to clear the level.</p>
+  <ul class="machines">
+    <li><img src="images/machines/player.webp" alt="" width="192" height="192" loading="lazy"><h3>Your tank</h3><p>Carries five shots and two seed bombs. A single hit destroys it.</p></li>
+    <li><img src="images/machines/sprout.webp" alt="" width="192" height="192" loading="lazy"><h3>Sprout</h3><p>Wanders about and fires one shot at a time.</p><p class="points">100 points</p></li>
+    <li><img src="images/machines/thorn.webp" alt="" width="192" height="192" loading="lazy"><h3>Thorn</h3><p>Never moves, but fires three shots at once.</p><p class="points">150 points</p></li>
+    <li><img src="images/machines/spore.webp" alt="" width="192" height="192" loading="lazy"><h3>Spore</h3><p>Quick on its wheels, and leaves seed bombs behind.</p><p class="points">200 points</p></li>
+    <li><img src="images/machines/vine.webp" alt="" width="192" height="192" loading="lazy"><h3>Vine</h3><p>Bounces its shots off two walls, so even cover is not safe.</p><p class="points">250 points</p></li>
+    <li><img src="images/machines/bark.webp" alt="" width="192" height="192" loading="lazy"><h3>Bark</h3><p>Shielded in front. Use a ricochet, a seed bomb or a shot from behind.</p><p class="points">300 points</p></li>
+    <li><img src="images/machines/dragonfly.webp" alt="" width="192" height="192" loading="lazy"><h3>Dragonfly</h3><p>The fastest of them. Circles you and leads its shots.</p><p class="points">300 points</p></li>
+    <li><img src="images/machines/old-oak.webp" alt="" width="192" height="192" loading="lazy"><h3>Old Oak</h3><p>Takes six hits. A ricochet counts as two.</p><p class="points">1500 points</p></li>
+  </ul>
+</section>
+
+<section class="band floor" id="rules">
+  <h2>Twelve levels, then the endless Wilds</h2>
+  <p class="lead">After the twelve designed levels the game keeps making new ones, with more and tougher enemies. In two-player mode it is enough if one of you survives.</p>
+  <dl class="rules">
+    <div><dt>Ricochet</dt><dd>A shot that has bounced pierces shields and scores double. It can also hit you.</dd></div>
+    <div><dt>Seed bomb</dt><dd>Goes off after six seconds, or when an enemy comes close. One blast sets off the next.</dd></div>
+    <div><dt>Planter crates</dt><dd>Any shot or seed bomb breaks them. Log walls never give way.</dd></div>
+    <div><dt>Ponds</dt><dd>Every tank moves at a third of its speed in the water.</dd></div>
+    <div><dt>Shot against shot</dt><dd>Two shots that meet cancel each other out.</dd></div>
+    <div><dt>Aim line</dt><dd>Shows where your shot will bounce. Turn it off for a harder game.</dd></div>
+    <div><dt>Lives</dt><dd>You start with three and get another after every fifth level.</dd></div>
+    <div><dt>Second try</dt><dd>If you are destroyed, the enemies you have beaten stay beaten.</dd></div>
+  </dl>
+</section>
+
+<section class="band" id="network">
+  <h2>Up to four players over the network</h2>
+  <p class="lead">Everyone against everyone, without computer-controlled enemies. The last tank standing wins the round, and the first to win five rounds wins the match.</p>
+  <div class="panels">
+    <figure><a href="images/browse.webp"><img src="images/browse.webp" alt="The network game menu with two matches found on the local network" width="2304" height="1472" loading="lazy"></a><figcaption><b>Find a match.</b> Matches on your local network appear by themselves. You can also join by IP address.</figcaption></figure>
+    <figure><a href="images/lobby.webp"><img src="images/lobby.webp" alt="The host’s lobby with three players and one empty slot" width="2304" height="1472" loading="lazy"></a><figcaption><b>Or host one.</b> To play over the internet, forward TCP port 45454 on your router or use a VPN such as Tailscale.</figcaption></figure>
+  </div>
+  <h3>Six arenas made for this mode</h3>
+  <ul class="arenas">
+    <li><img src="images/arenas/four-corners.webp" alt="The arena Four Corners with four tanks in the corners" width="960" height="560" loading="lazy">Four Corners</li>
+    <li><img src="images/arenas/mirror-lake.webp" alt="The arena Mirror Lake with four tanks in the corners" width="960" height="560" loading="lazy">Mirror Lake</li>
+    <li><img src="images/arenas/crate-depot.webp" alt="The arena Crate Depot with four tanks in the corners" width="960" height="560" loading="lazy">Crate Depot</li>
+    <li><img src="images/arenas/inner-court.webp" alt="The arena Inner Court with four tanks in the corners" width="960" height="560" loading="lazy">Inner Court</li>
+    <li><img src="images/arenas/between-ponds.webp" alt="The arena Between Ponds with four tanks in the corners" width="960" height="560" loading="lazy">Between Ponds</li>
+    <li><img src="images/arenas/the-cross.webp" alt="The arena The Cross with four tanks in the corners" width="960" height="560" loading="lazy">The Cross</li>
+  </ul>
+</section>
+
+<section class="band floor" id="controls">
+  <h2>Controls</h2>
+  <div class="scroll" tabindex="0" role="region" aria-label="Controls table">
+  <table>
+    <thead><tr><td></td><th scope="col">Player 1</th><th scope="col">Player 2</th><th scope="col">Controller</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Move</th><td><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> or hold <kbd>right button</kbd></td><td><kbd>arrows</kbd></td><td><kbd>left stick</kbd></td></tr>
+      <tr><th scope="row">Aim</th><td><kbd>mouse</kbd></td><td><kbd>,</kbd> <kbd>.</kbd></td><td><kbd>right stick</kbd></td></tr>
+      <tr><th scope="row">Fire</th><td><kbd>left button</kbd> or <kbd>Space</kbd></td><td><kbd>Enter</kbd></td><td><kbd>RT</kbd></td></tr>
+      <tr><th scope="row">Seed bomb</th><td><kbd>middle button</kbd> or <kbd>E</kbd></td><td><kbd>right Shift</kbd></td><td><kbd>LT</kbd></td></tr>
+      <tr><th scope="row">Pause</th><td><kbd>P</kbd> or <kbd>Esc</kbd></td><td><kbd>P</kbd> or <kbd>Esc</kbd></td><td><kbd>Menu</kbd></td></tr>
+      <tr><th scope="row">Aim line</th><td><kbd>T</kbd></td><td><kbd>T</kbd></td><td><kbd>X</kbd></td></tr>
+      <tr><th scope="row">Sound</th><td><kbd>M</kbd></td><td><kbd>M</kbd></td><td><kbd>LB</kbd></td></tr>
+      <tr><th scope="row">Music</th><td><kbd>Z</kbd></td><td><kbd>Z</kbd></td><td><kbd>RB</kbd></td></tr>
+      <tr><th scope="row">Full screen</th><td><kbd>F</kbd></td><td><kbd>F</kbd></td><td><kbd>View</kbd></td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="two facts">
+    <p>Every player can use a controller, and the menus work with it too. With two controllers, the first one drives Player 1. A single one drives Player 2 in two-player mode, because Player 1 has the mouse.</p>
+    <p>In a network game everyone uses Player 1’s controls or a controller.</p>
+  </div>
+</section>
+
+<section class="band" id="download">
+  <h2>Download Gellert</h2>
+  <div class="two files">
+    <div><h3>Mac</h3><p>Open the downloaded disk image to get the game.</p><a class="btn" href="https://github.com/benedeksebok/gellert/releases/download/app/Gellert.dmg">Download for Mac</a></div>
+    <div><h3>Windows</h3><p>A single file with nothing to install. Start Gellert.exe.</p><a class="btn" href="https://github.com/benedeksebok/gellert/releases/download/app/Gellert.exe">Download for Windows</a></div>
+  </div>
+  <p class="lead">Your computer may warn you the first time, because the game isn’t signed with a developer certificate. On a Mac, allow it under System Settings, Privacy &amp; Security. On Windows, choose More info, then Run anyway. For network games, allow the game to use your network when asked.</p>
+  <p class="lead">The source code is <a href="https://github.com/benedeksebok/gellert">on GitHub</a>.</p>
+</section>
+</main>
+
+<footer class="band"><p>Gellert</p><p>© Benedek Sebők</p></footer>
+<a class="up" href="#top" aria-label="Back to top" title="Back to top"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg></a>
+<script>
+{ // the header gets thinner when scrolling, and the "back to top" button appears further down
+  const bar = document.querySelector('.bar'), up = document.querySelector('.up');
+  const thin = () => { bar.classList.toggle('thin', scrollY > 24); up.classList.toggle('on', scrollY > innerHeight * .6); };
+  addEventListener('scroll', thin, { passive: true }); thin();
+}
+</script>
+</body>
+</html>
