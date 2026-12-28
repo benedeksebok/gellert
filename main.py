@@ -113,7 +113,7 @@ class Game(Online, Pads, UI):
         self.load()
 
     def load(self, survivors=None):
-        self.level = get_level(self.index)
+        self.level, self.number = get_level(self.index), self.index + 1     # after a win index is already the next one
         self.world = World(self.level, self.players, survivors)
         self.clear_effects()
         self.p2_aim = 0.0
@@ -337,13 +337,12 @@ class Game(Online, Pads, UI):
                 if self.t - self.opened > .4:   # the last clicks of the battle must not dismiss it
                     self.hold = True            # this click must not fire yet
                     self.advance()
-            elif self.state in ("pause", "over") and e.button == 1:
+            elif e.button == 1:
                 for r, code in self.hot:
                     if r.collidepoint(e.pos):
                         self.hold = True        # this click must not fire yet
                         return self.key(code)
-            elif self.state == "menu" and e.button == 1:
-                for i in range(MENU):
+                for i in range(MENU) if self.state == "menu" else ():
                     if self.menu_rect(i).collidepoint(e.pos):
                         self.cursor = i
                         if i == 3 and 320 <= e.pos[0] - self.menu_rect(i).x < 359:   # left arrow

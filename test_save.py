@@ -33,6 +33,10 @@ class Saving(unittest.TestCase):
             g.world.hurt(e, g.world.players[0], False, 99)
         g.update()
         self.assertEqual(g.state, "won")
+        self.assertEqual(g.number, 1)           # the header still shows the completed level
+        g.draw()
+        g.advance()
+        self.assertEqual((g.number, g.level["name"]), (2, main.get_level(1)["name"]))
         best = g.save["best"]
         pygame.quit()
         g = main.Game()

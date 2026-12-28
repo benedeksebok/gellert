@@ -245,7 +245,7 @@ class UI:
         mid = BAR // 2 - 2
         # level
         self.slab(-20, 0, 92, BAR - 4, MINT)
-        self.text(f"{self.index + 1:02}", 46, 40, mid, DARK, face="title", shadow=False)
+        self.text(f"{self.number:02}", 46, 40, mid, DARK, face="title", shadow=False)
         self.text("LEVEL", 15, 102, mid - 14, MINT, "left")
         self.text(self.level["name"], 25, 98, mid + 9, CREAM, "left")
         # score and ammo
@@ -365,11 +365,12 @@ class UI:
         self.text("TOP LEVEL", 18, 1000, 60, GOLD, "left")
         self.text(f"{self.save['unlocked']:02}", 50, 996, 94, CREAM, "left", "title")
         pad = self.pad_used
-        self.footer(("D-pad" if pad else "arrows", "select"), ("A" if pad else "Enter", "start"),
-                    ("X" if pad else "T", "aim line"),
-                    ("LB" if pad else "M", "sound on" if self.audio.on else "sound off"),
-                    ("RB" if pad else "Z", "music on" if self.audio.music_on else "music off"),
-                    ("View" if pad else "F", "full screen"), ("Menu" if pad else "P", "pause"))
+        self.footer(("D-pad" if pad else "arrows", "select", pygame.K_DOWN),
+                    ("A" if pad else "Enter", "start", pygame.K_RETURN),
+                    ("X" if pad else "T", "aim line", pygame.K_t),
+                    ("LB" if pad else "M", "sound on" if self.audio.on else "sound off", pygame.K_m),
+                    ("RB" if pad else "Z", "music on" if self.audio.music_on else "music off", pygame.K_z),
+                    ("View" if pad else "F", "full screen", pygame.K_f), ("Menu" if pad else "P", "pause"))
 
     def footer(self, *keys):
         """Shortcut keys at the bottom of the screen: (key, label), or (key, label, key code) if it can be clicked."""

@@ -194,6 +194,31 @@ class Controllers(unittest.TestCase):
         click(pygame.K_ESCAPE)
         self.assertEqual(g.state, "menu")
 
+    def test_footer_of_the_main_menu(self):
+        g, seen = self.game, []
+        toggles, g.toggles = g.toggles, lambda k: seen.append(k) or toggles(k)
+        click = lambda code: g.event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=next(
+            r.center for r, c in g.hot if c == code)))
+        g.cursor = 4
+        g.draw()
+        on, music, guide = g.audio.on, g.audio.music_on, g.guide
+        for code in (pygame.K_t, pygame.K_m, pygame.K_z, pygame.K_f):
+            self.assertTrue(click(code))
+        self.assertEqual(seen, [pygame.K_t, pygame.K_m, pygame.K_z, pygame.K_f])
+        self.assertEqual((g.audio.on, g.audio.music_on, g.guide), (not on, not music, not guide))
+        click(pygame.K_DOWN)
+        self.assertEqual((g.state, g.cursor), ("menu", 0))
+        self.assertTrue(g.event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=g.menu_rect(3).center)))
+        g.cursor = 0
+        click(pygame.K_RETURN)
+        self.assertEqual((g.state, g.players), ("intro", 1))
+        g.state = "pause"
+        g.draw()
+        click(pygame.K_q)                       # the buttons of the panels still work
+        self.assertEqual(g.state, "menu")
+        g.cursor = 4
+        self.assertFalse(g.event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=g.menu_rect(4).center)))
+
     def test_held_direction_repeats(self):
         pad, g = self.plug(), self.game
         g.cursor = 0
