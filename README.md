@@ -22,7 +22,7 @@ A top-down tank battle with bouncing shots, set in an abandoned greenhouse at ni
 
 **Network game: the host's lobby**
 
-![The lobby with four player slots, the host's local IP address and the rules](screenshots/Gellert%20screenshot%20004.png)
+![The lobby with four player slots, the arena chooser with a small map, the host's local IP address and the rules](screenshots/Gellert%20screenshot%20004.png)
 
 ## Rules
 - Destroy every machine. A single hit knocks you out.
@@ -40,12 +40,21 @@ A top-down tank battle with bouncing shots, set in an abandoned greenhouse at ni
 
 1. One player chooses *New match* in the *Network game* menu.
 2. On a local network the match appears in the other players' lists automatically. If it does not, they can enter the host's IP address shown in the lobby.
-3. The host can choose an arena in the lobby with the left and right arrows. *Random* brings a new one every round.
-4. Once there are at least two players, the host starts the match with Enter.
+3. The host can choose an arena in the lobby with the left and right arrows, or by clicking them. Everyone in the lobby sees the choice, with a small map of the arena.
+4. Once there are at least two players, the host starts the match with Enter. Nobody can join after that until the match is over and the host returns to the lobby.
 
+**Arenas:** *Four Corners*, *Mirror Lake*, *Crate Depot*, *Inner Court*, *Between Ponds* and *The Cross*. The chosen arena is used in every round. *Random* brings a new one every round, and none comes back until all six have been played.
+
+**During the match:**
+- The bar at the top shows the time left in the round, and each player's ammunition and rounds won.
+- P or Esc opens the *Leave?* panel, but does not pause the match: your tank stands still while the others play on.
+- If a player leaves, the others carry on. If only one player remains, they return to the lobby. If the host leaves, the match ends for everyone.
+- After the match the host can take everyone back to the lobby with Enter, to choose another arena or start again.
+
+**Connection:**
 - **Firewall:** on first launch, allow the game to accept incoming connections (Windows) or to access the local network (macOS).
 - **Internet:** the host should forward TCP port 45454 on their router to their own computer and share their public IP address. If the internet provider does not give out a public address, a VPN (such as Tailscale) helps. A different port can be given as `address:port`.
-- The connection is not encrypted. It only accepts players while the match is running.
+- The connection is not encrypted. The host's computer only accepts connections while its lobby or match is open.
 - Everyone needs the same version of the game. In a network game everyone uses Player 1's controls or a controller.
 
 ## Controls
