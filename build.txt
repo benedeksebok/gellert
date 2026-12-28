@@ -1,5 +1,5 @@
 
-build: 
+# build: 
 
 py -m pip install pygame-ce pyinstaller pillow
 py -m PyInstaller --onefile --windowed --name Gellert --icon icon.png --add-data "icon.png;." main.py
@@ -9,7 +9,13 @@ python3 -m PyInstaller --onedir --windowed --name Gellert --icon icon.png --add-
 
 
 
-zip for GitHub (dist/Gellert-github.zip): 
+# dmg for macOS (dist/Gellert.dmg, run after the python3 PyInstaller build): 
+
+rm -rf dist/dmg && mkdir -p dist/dmg && ditto dist/Gellert.app dist/dmg/Gellert.app && ln -s /Applications dist/dmg/Applications && hdiutil create -volname Gellert -srcfolder dist/dmg -ov -format UDZO dist/Gellert.dmg && rm -rf dist/dmg
+
+
+
+# zip for GitHub (dist/Gellert-github.zip): 
 
 py -c "import glob, os, zipfile; os.makedirs('dist', exist_ok=True); z = zipfile.ZipFile('dist/Gellert-github.zip', 'w', zipfile.ZIP_DEFLATED); [z.write(f) for p in ('*.py', 'README.md', 'build.txt', 'icon.png', 'screenshots/*.png') for f in sorted(glob.glob(p))]; z.close()"
 
