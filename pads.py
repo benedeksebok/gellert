@@ -24,6 +24,7 @@ KEYS = dict(menu=SKIP, intro=SKIP, won=SKIP, lost=SKIP, play={START: ESC}, pause
             browse={A: ENTER, B: ESC, START: ENTER}, connect={B: ESC}, lobby={A: ENTER, B: ESC, START: ENTER})
 
 TYPING = {A: ENTER, X: pygame.K_BACKSPACE, B: ESC, START: ESC}
+STEPPED = ("menu", "browse", "lobby")        # states where the left stick and held directions step through choices
 STEPS = {pygame.K_LEFT: (-1, 0), pygame.K_RIGHT: (1, 0), pygame.K_UP: (0, -1), pygame.K_DOWN: (0, 1)}
 
 
@@ -108,7 +109,7 @@ class Pads:
             if new != old:
                 self.release(("axis", e.axis))
                 k = TILT.get((e.axis, new))
-                if k and self.state in ("menu", "browse"):          # the left stick steps through the menus
+                if k and self.state in STEPPED:          # the left stick steps through the menus
                     self.held = [("axis", e.axis), k, .4]
                     return k
         elif e.type == pygame.KEYDOWN:
@@ -125,7 +126,7 @@ class Pads:
 
     def repeat_pads(self, dt):
         """A direction held down in a menu repeats, like on a keyboard."""
-        if self.held and self.state in ("menu", "browse"):
+        if self.held and self.state in STEPPED:
             self.held[2] -= dt
             if self.held[2] <= 0:
                 self.held[2] = .1

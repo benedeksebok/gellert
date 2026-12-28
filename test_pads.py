@@ -162,6 +162,38 @@ class Controllers(unittest.TestCase):
         self.press(pad, B)
         self.assertEqual(g.state, "menu")
 
+    def test_arena_and_footer(self):
+        pad, g = self.plug(), self.game
+        click = lambda code: g.event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=next(
+            r.center for r, c in g.hot if c == code)))
+        g.open_browse()
+        g.draw()
+        click(pygame.K_DOWN)
+        self.assertEqual(g.pick, "address")
+        g.pick = "host"
+        g.host_game()
+        self.assertEqual(g.state, "lobby")
+        self.press(pad, pygame.CONTROLLER_BUTTON_DPAD_RIGHT)
+        self.axis(pad, LX, 1)
+        self.axis(pad, LX, 0)
+        self.assertEqual(g.session.arena, 1)
+        g.draw()
+        click(pygame.K_LEFT)
+        g.draw()
+        click(pygame.K_LEFT)
+        self.assertIsNone(g.session.arena)
+        g.draw()
+        click(pygame.K_RIGHT)
+        self.assertEqual(g.session.arena, 0)
+        self.press(pad, B)
+        g.draw()
+        click(pygame.K_RETURN)                  # NEW MATCH is selected
+        self.assertEqual(g.state, "lobby")
+        g.online_key(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE, mod=0))
+        g.draw()
+        click(pygame.K_ESCAPE)
+        self.assertEqual(g.state, "menu")
+
     def test_held_direction_repeats(self):
         pad, g = self.plug(), self.game
         g.cursor = 0

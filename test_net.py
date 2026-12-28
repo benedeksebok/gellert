@@ -105,6 +105,25 @@ class Network(unittest.TestCase):
         self.host.start()
         self.assertIn("already started", self.join("E").error)
 
+    def test_host_chooses_arena(self):
+        g, n = self.join("Béla"), len(net.ARENAS)
+        self.assertIsNone(g.arena)
+        self.host.choose_arena(-1)
+        self.until(lambda: g.arena == n - 1)
+        self.host.choose_arena(1)
+        self.until(lambda: g.arena is None)
+        self.host.choose_arena(1)
+        self.host.choose_arena(1)
+        late = self.join("Cili")                # someone who joins later sees it too
+        self.until(lambda: late.arena == g.arena == 1)
+        self.play()
+        for _ in range(2):                      # the same arena in every round
+            self.assertEqual({s.level["name"] for s in self.all}, {net.ARENAS[1]["name"]})
+            self.host.next_round()
+            self.until(lambda: g.round == late.round == self.host.round)
+        self.host.choose_arena(1)               # not during a match
+        self.assertEqual(self.host.arena, 1)
+
     def test_finder(self):
         f = Finder(self.host.port)
         self.until(lambda: f.update() or f.games)

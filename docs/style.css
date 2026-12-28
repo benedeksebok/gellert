@@ -73,6 +73,7 @@ dt{font-weight:700}
 .panels img{border-radius:8px;box-shadow:0 0 0 2px var(--soft),var(--shadow)}
 figcaption{margin-top:16px;line-height:1.45}
 #network h3{margin-top:56px;font-size:22px}
+#network h3+.lead{margin-top:4px}
 .arenas{display:grid;grid-template-columns:repeat(3,1fr);gap:28px;margin-top:20px}
 .arenas img{width:100%;border-radius:8px;margin-bottom:10px}
 

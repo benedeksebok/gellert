@@ -372,13 +372,19 @@ class UI:
                     ("View" if pad else "F", "full screen"), ("Menu" if pad else "P", "pause"))
 
     def footer(self, *keys):
-        """Shortcut keys at the bottom of the screen."""
+        """Shortcut keys at the bottom of the screen: (key, label), or (key, label, key code) if it can be clicked."""
         self.fill(DARK, 0, SIZE[1] - 46, SIZE[0], 46)
         self.neon(0, SIZE[0], SIZE[1] - 48, MINT)
         x = 64
-        for k, v in keys:
+        for k, v, *code in keys:
+            left, col = x, DIM
+            if code:
+                w = max(30, round(self.width(k, 20)) + 18) + 6 + self.width(v, 20)
+                r = pygame.Rect(left - 8, SIZE[1] - 44, w + 16, 44)
+                self.hot.append((r, code[0]))
+                col = CREAM if r.collidepoint(self.mouse()) else DIM
             x = self.keycap(k, x, SIZE[1] - 22, MINT)
-            x += self.text(v, 20, x, SIZE[1] - 23, DIM, "left") + 24 if v else 0
+            x += self.text(v, 20, x, SIZE[1] - 23, col, "left") + 24 if v else 0
 
     def card(self, x, y, slot, rows):
         """Controls card with realistic key drawings."""

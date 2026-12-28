@@ -4,6 +4,7 @@ import math
 import pygame
 
 from art import CREAM, GOLD, MINT, PLAYER, PLUM, mix
+from levels import ARENAS, build_grid
 from net import GOAL, NAME_LEN, PORT, SEATS, Finder, Guest, Host, clean_name, parse_address
 from ui import BAR, DARK, DIM, RED, SIZE, STEEL
 from world import ROUND, Command
@@ -203,6 +204,8 @@ class Online:
                 self.leave_net()
             elif enter and s.host:
                 s.start()
+            elif s.host and k in (pygame.K_LEFT, pygame.K_RIGHT):
+                s.choose_arena(-1 if k == pygame.K_LEFT else 1)
             else:
                 self.toggles(k)
         elif self.leaving:
@@ -243,7 +246,7 @@ class Online:
             return
         self.slab(r.x, r.y, r.w, r.h, (22, 26, 42), MINT if on else (70, 80, 112))
         self.text(label, 18, r.x + 36, r.centery, MINT if on else DIM, "left")
-        x = r.x + 130
+        x = r.x + max(130, 50 + round(self.width(label, 18)))
         while value and self.width(value, 24) > r.right - x - 24:    # show the end of a long address
             value = value[1:]
         w = self.text(value, 24, x, r.centery, CREAM, "left") if value else 0
@@ -279,9 +282,10 @@ class Online:
         if self.error:
             self.text(self.error, 24, 68, 606, RED, "left")
         if self.pad_used:
-            self.footer(("D-pad", "select"), ("A", "edit" if self.pick in ("name", "address") else "start"), ("B", "back"))
+            labels = ("D-pad", "select"), ("A", "edit" if self.pick in ("name", "address") else "start"), ("B", "back")
         else:
-            self.footer(("arrows", "select"), ("Enter", "start"), ("Esc", "back"))
+            labels = ("arrows", "select"), ("Enter", "start"), ("Esc", "back")
+        self.footer(*((*label, code) for label, code in zip(labels, (pygame.K_DOWN, pygame.K_RETURN, pygame.K_ESCAPE))))
 
     def draw_board(self):
         """The on-screen keyboard of controllers, in place of the list of matches."""
@@ -300,13 +304,14 @@ class Online:
         s = self.session
         self.text("PLAYERS", 18, 68, 196, GOLD, "left")
         for i, name in enumerate(s.names):
-            y, col = 218 + i * 78, PLAYER[i]
-            self.slab(64, y, 440, 64, (22, 26, 42), col if name else STEEL, 235)
-            self.icon("player", i, 122, y + 32, .9, name is not None)
-            self.text(name or "empty slot", 26, 170, y + 32, CREAM if name else DIM, "left")
+            y, col = 214 + i * 62, PLAYER[i]
+            self.slab(64, y, 440, 54, (22, 26, 42), col if name else STEEL, 235)
+            self.icon("player", i, 122, y + 27, .8, name is not None)
+            self.text(name or "empty slot", 26, 170, y + 27, CREAM if name else DIM, "left")
             tag = "you" if i == s.slot else "host" if i == 0 else ""
             if tag and name:
-                self.text(tag, 18, 474, y + 32, col, "right")
+                self.text(tag, 18, 474, y + 27, col, "right")
+        self.draw_arena(s)
         x = 624
         if s.host:
             self.text("YOUR ADDRESS", 18, x, 196, GOLD, "left")
@@ -328,14 +333,38 @@ class Online:
                                   f"After {ROUND // 60} minutes the round is a draw.")):
             self.text(line, 20, x, y + 30 + i * 28, CREAM, "left")
         if s.notice:
-            self.text(s.notice, 24, 68, 556, RED, "left")
+            self.text(s.notice, 22, 68, 576, RED, "left")
         ready = sum(n is not None for n in s.names) > 1
         keys = [("Esc", "leave", pygame.K_ESCAPE)]
         if s.host and ready:
             keys.insert(0, ("Enter", "start", pygame.K_RETURN))
         elif s.host:
-            self.text("At least two players are needed to start.", 20, 68, 590, DIM, "left")
+            self.text("At least two players are needed to start.", 20, 68, 602, DIM, "left")
         self.draw_buttons(keys, SIZE[0] // 2, 642, MINT)
+
+    def draw_arena(self, s):
+        """The arena of the match; the host can step through them."""
+        y = 494
+        self.text("ARENA", 18, 68, y - 18, GOLD, "left")
+        self.slab(64, y, 440, 54, (22, 26, 42), MINT if s.host else STEEL, 235)
+        self.text("Random" if s.arena is None else ARENAS[s.arena]["name"], 24, 128, y + 27, CREAM, "left")
+        if s.arena is None:
+            self.text("new every round", 18, 414, y + 27, DIM, "right")
+        else:                           # small map
+            self.fill((76, 50, 42), 330, y + 6, 72, 42)
+            for j, row in enumerate(build_grid(ARENAS[s.arena])):
+                for i, c in enumerate(row):
+                    if c != ".":
+                        col = {"o": (40, 110, 160), "+": (120, 200, 110)}.get(c, (214, 150, 90))
+                        if i in (0, len(row) - 1) or j in (0, 13):
+                            col = (62, 92, 84)
+                        self.fill(col, 330 + i * 3, y + 6 + j * 3, 3, 3)
+        if s.host:
+            for d, x, r, code in ((-1, 102, (64, y, 60, 54), pygame.K_LEFT), (1, 462, (124, y, 396, 54), pygame.K_RIGHT)):
+                r = pygame.Rect(r)
+                self.poly([(x + 8 * d, y + 27), (x - 6 * d, y + 17), (x - 6 * d, y + 37)],
+                          CREAM if r.collidepoint(self.mouse()) else MINT)
+                self.hot.append((r, code))
 
     def draw_net_bar(self):
         s = self.session

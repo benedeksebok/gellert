@@ -40,7 +40,8 @@ A top-down tank battle with bouncing shots, set in an abandoned greenhouse at ni
 
 1. One player chooses *New match* in the *Network game* menu.
 2. On a local network the match appears in the other players' lists automatically. If it does not, they can enter the host's IP address shown in the lobby.
-3. Once there are at least two players, the host starts the match with Enter.
+3. The host can choose an arena in the lobby with the left and right arrows. *Random* brings a new one every round.
+4. Once there are at least two players, the host starts the match with Enter.
 
 - **Firewall:** on first launch, allow the game to accept incoming connections (Windows) or to access the local network (macOS).
 - **Internet:** the host should forward TCP port 45454 on their router to their own computer and share their public IP address. If the internet provider does not give out a public address, a VPN (such as Tailscale) helps. A different port can be given as `address:port`.

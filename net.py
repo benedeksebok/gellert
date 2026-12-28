@@ -180,6 +180,7 @@ class Session:
         self.names, self.wins = [None] * SEATS, [0] * SEATS
         self.phase, self.phase_t = "connect", 0.0
         self.round, self.winner, self.world, self.level = 0, None, None, None
+        self.arena = None           # index of the arena the host chose; None: a random one every round
         self.error = None           # if not None, the connection is over
         self.notice = ""
 
@@ -303,7 +304,7 @@ class Host(Session):
         self.names[slot], self.links[slot] = name, link
         self.notice = ""
         link.send(dict(t="hi", slot=slot))
-        self.broadcast(dict(t="lobby", names=self.names, why=""))
+        self.show_lobby()
 
     def read_inputs(self):
         for slot, link in list(self.links.items()):
@@ -340,7 +341,17 @@ class Host(Session):
     def to_lobby(self, why=""):
         self.notice = why
         self.enter("lobby")
-        self.broadcast(dict(t="lobby", names=self.names, why=why))
+        self.show_lobby()
+
+    def show_lobby(self):
+        self.broadcast(dict(t="lobby", names=self.names, why=self.notice, arena=self.arena))
+
+    def choose_arena(self, step):
+        """Steps through random and the arenas, round and round."""
+        if self.phase == "lobby":
+            k = ((-1 if self.arena is None else self.arena) + 1 + step) % (len(ARENAS) + 1)
+            self.arena = k - 1 if k else None
+            self.show_lobby()
 
     def start(self):
         if self.phase == "lobby" and len(self.seated) > 1:
@@ -348,9 +359,11 @@ class Host(Session):
             self.next_round()
 
     def next_round(self):
-        if not self.order:
-            self.order = random.sample(range(len(ARENAS)), len(ARENAS))
-        arena, n = self.order.pop(), self.round + 1
+        arena, n = self.arena, self.round + 1
+        if arena is None:
+            if not self.order:
+                self.order = random.sample(range(len(ARENAS)), len(ARENAS))
+            arena = self.order.pop()
         spawns = [(slot, (k + 2 * n) % 4) for k, slot in enumerate(self.seated)]
         self.begin(n, arena, spawns)
         self.inputs, self.held, self.tick = {}, {}, 0
@@ -493,6 +506,8 @@ class Guest(Session):
             self.error = str(m["why"])[:80]
         elif t == "lobby":
             self.roster(m)
+            arena = m.get("arena")
+            self.arena = None if arena is None else range(len(ARENAS))[arena]
             self.enter("lobby")
         elif t == "names":
             self.roster(m)
