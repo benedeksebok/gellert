@@ -10,6 +10,10 @@ from world import ROUND, Command
 
 ONLINE = ("browse", "connect", "lobby", "net")
 ADDRESS_LEN = 60
+# the on-screen keyboard of each text field: rows of equal length
+BOARDS = dict(name=("ABCDEFGHIJKLM", "NOPQRSTUVWXYZ", "abcdefghijklm", "nopqrstuvwxyz", "0123456789 -_",
+                    "ÁÉÍÓÖŐÚÜŰ.,!?", "áéíóöőúüű+&()"),
+              address=("0123456789.:-", "abcdefghijklm", "nopqrstuvwxyz"))
 
 
 class Online:
@@ -255,6 +259,9 @@ class Online:
         self.text("JOIN BY ADDRESS", 18, 68, 410, GOLD, "left")
         self.field("address", "IP ADDRESS", self.save["address"], "192.168.1.20")
         self.field("join", "JOIN", None)
+        if self.board:
+            self.draw_board()
+            return
         self.text("MATCHES ON THE LOCAL NETWORK", 18, 624, 210, GOLD, "left")
         games = self.picks()[4:]
         for p in games:
@@ -271,7 +278,23 @@ class Online:
             self.text("If the match does not show up, enter the host's IP address.", 20, 624, 296, DIM, "left")
         if self.error:
             self.text(self.error, 24, 68, 606, RED, "left")
-        self.footer(("arrows", "select"), ("Enter", "start"), ("Esc", "back"))
+        if self.pad_used:
+            self.footer(("D-pad", "select"), ("A", "edit" if self.pick in ("name", "address") else "start"), ("B", "back"))
+        else:
+            self.footer(("arrows", "select"), ("Enter", "start"), ("Esc", "back"))
+
+    def draw_board(self):
+        """The on-screen keyboard of controllers, in place of the list of matches."""
+        self.text("NAME" if self.pick == "name" else "IP ADDRESS", 18, 624, 210, GOLD, "left")
+        for j, row in enumerate(BOARDS[self.pick]):
+            for i, c in enumerate(row):
+                x, y, on = 624 + i * 37, 236 + j * 42, [i, j] == self.board
+                self.rounded(x, y, 33, 38, 6, MINT if on else STEEL, None if on else (70, 80, 112))
+                if c == " ":
+                    self.fill(DARK if on else CREAM, x + 9, y + 25, 15, 2)
+                else:
+                    self.text(c, 24, x + 16.5, y + 19, DARK if on else CREAM, shadow=False)
+        self.footer(("D-pad", "select"), ("A", "type"), ("X", "delete"), ("B", "done"))
 
     def draw_lobby(self):
         s = self.session

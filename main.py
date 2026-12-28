@@ -14,6 +14,7 @@ from art import CREAM, GOLD, INK, PLAYER, WHEEL, Art, color_of
 from audio import Audio
 from levels import H, W, get_level
 from online import ONLINE, Online
+from pads import Pads
 from ui import BAR, MENU, SIZE, UI
 from world import SPECS, TAU, T, Command, World, adiff
 
@@ -25,7 +26,7 @@ DUST = (196, 164, 126)      # colour of the dust kicked up
 SPRAY = (170, 216, 232)     # colour of the splashing water
 
 
-class Game(Online, UI):
+class Game(Online, Pads, UI):
     def __init__(self):
         os.environ.setdefault("SDL_WINDOWS_DPI_SCALING", "1")   # draw to real pixels on Windows too
         os.environ.setdefault("SDL_RENDER_VSYNC", "1")          # show every frame in step with the display
@@ -39,7 +40,6 @@ class Game(Online, UI):
         except (OSError, pygame.error):
             pass
         self.clock, self.art, self.audio = pygame.time.Clock(), Art(), Audio()
-        self.pads = {}
         self.save = dict(best=0, unlocked=1, name="Player", address="")
         try:
             data = json.loads(SAVE.read_text())
@@ -54,6 +54,7 @@ class Game(Online, UI):
         self.fire_edge = self.bomb_edge = self.hold = False
         self.players, self.score, self.record = 1, [0, 0], False
         self.init_ui()
+        self.init_pads()
         self.init_online()
         self.to_menu()
 
@@ -94,6 +95,7 @@ class Game(Online, UI):
         self.players, self.index, self.lives = players, self.start, 3
         self.score, self.kills, self.shown = [0, 0], [0, 0], [0.0, 0.0]
         self.record = False
+        self.seat_pads()
         self.load()
 
     def load(self, survivors=None):
@@ -101,6 +103,7 @@ class Game(Online, UI):
         self.world = World(self.level, self.players, survivors)
         self.clear_effects()
         self.p2_aim = 0.0
+        self.pad_aim = None if self.pad_aim is None else 0.0
         self.state, self.timer, self.opened = "intro", 2.4, self.t
 
     def finish(self):
@@ -147,17 +150,11 @@ class Game(Online, UI):
         self.p2_aim += (k[pygame.K_PERIOD] - k[pygame.K_COMMA]) * 2.8 * DT
         c2 = Command(k[pygame.K_RIGHT] - k[pygame.K_LEFT], k[pygame.K_DOWN] - k[pygame.K_UP],
                      self.p2_aim, k[pygame.K_RETURN], k[pygame.K_RSHIFT])
-        # controller: drives tank 1 with one player, tank 2 with two
-        for pad in list(self.pads.values())[:1]:
-            ax = lambda i: pad.get_axis(i) if i < pad.get_numaxes() and abs(pad.get_axis(i)) > .2 else 0
-            bt = lambda i: i < pad.get_numbuttons() and pad.get_button(i)
-            c = c2 if self.players == 2 and not online else c1
-            if ax(0) or ax(1):
-                c.mx, c.my = ax(0), ax(1)
-            if ax(2) or ax(3):
-                c.aim = self.p2_aim = math.atan2(ax(3), ax(2))
-            c.fire = c.fire or bt(10) or bt(0)
-            c.bomb = c.bomb or bt(9) or bt(1)
+        for slot, c in enumerate((c1, c2)):
+            for pad in self.drivers(slot, online):
+                self.pad_command(pad, slot, c)
+        if self.pad_aim is not None:        # the turret stays put when the stick is released
+            c1.aim = self.pad_aim
         return [c1, c2]
 
     def consume_events(self):
@@ -231,6 +228,7 @@ class Game(Online, UI):
 
     def update(self):
         self.t += DT
+        self.repeat_pads(DT)
         self.animate_ui(DT)
         self.shake = max(0, self.shake - 30 * DT)
         for p in self.parts:
@@ -305,12 +303,10 @@ class Game(Online, UI):
     def event(self, e):
         if e.type == pygame.QUIT:
             return False
-        if e.type == pygame.JOYDEVICEADDED:
-            pad = pygame.joystick.Joystick(e.device_index)
-            self.pads[pad.get_instance_id()] = pad
-        elif e.type == pygame.JOYDEVICEREMOVED:
-            self.pads.pop(e.instance_id, None)
-        elif self.state in ONLINE:
+        k = self.pad_event(e)
+        if k is not None:           # a controller button that stands for a key
+            return self.pad_key(k)
+        if self.state in ONLINE:
             self.online_event(e)
         elif e.type == pygame.WINDOWFOCUSLOST and self.state == "play":
             self.state = "pause"

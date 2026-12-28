@@ -50,17 +50,27 @@ A top-down tank battle with bouncing shots, set in an abandoned greenhouse at ni
 - Everyone needs the same version of the game. In a network game everyone uses Player 1's controls or a controller.
 
 ## Controls
-| | Player 1 | Player 2 |
-|---|---|---|
-| Move | hold right button (towards the cursor), WASD | arrows or left stick |
-| Aim | mouse | comma and period or right stick |
-| Fire | left button, Space | Enter or RB / A |
-| Seed bomb | middle button, E | right Shift or LB / B |
+| | Player 1 | Player 2 | Controller |
+|---|---|---|---|
+| Move | hold right button (towards the cursor), WASD | arrows | left stick |
+| Aim | mouse | comma and period | right stick |
+| Fire | left button, Space | Enter | right trigger (RT) |
+| Seed bomb | middle button, E | right Shift | left trigger (LT) |
+| Pause | P, Esc | P, Esc | Menu button |
+| Aim line on/off | T | T | X |
+| Sound effects on/off | M | M | LB |
+| Music on/off | Z | Z | RB |
+| Full screen | F | F | View button |
 
 T: aim line, M: sound effects and engine sound, Z: music, F: full screen, P or Esc: pause.
-In one-player mode the controller drives Player 1.
+
+Every player can use a controller:
+- **One player, network game:** any connected controller drives your tank.
+- **Two players:** with two controllers, the first one drives Player 1 and the second one Player 2. With only one, it drives Player 2, because Player 1 has the mouse. The keyboard and mouse keep working too.
+- **Menus:** left stick or D-pad to select, A to confirm, B to go back. When paused, Y quits to the menu. In a network game, A on the name or address field opens an on-screen keyboard.
+- The game pauses if a controller is disconnected (except in a network game).
 
 ## Files
 `main.py` window, gameplay, input · `ui.py` header, menu, panels · `world.py` rules and computer-controlled enemies · `levels.py` levels ·
-`net.py` networking · `online.py` network screens · `art.py` graphics · `audio.py` sound and music · `test_world.py`, `test_net.py` tests (`python3 -m unittest`) ·
+`net.py` networking · `online.py` network screens · `pads.py` controllers · `art.py` graphics · `audio.py` sound and music · `test_world.py`, `test_net.py`, `test_pads.py` tests (`python3 -m unittest`) ·
 `icon.png` icon, drawn by `make_icon.py`

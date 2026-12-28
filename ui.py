@@ -298,6 +298,7 @@ class UI:
 
     def draw_buttons(self, keys, cx, y, col):
         """Clickable buttons; self.hot keeps their positions for mouse handling."""
+        keys = [(self.key_label(code, k), v, code) for k, v, code in keys]
         size = lambda t: round(self.width(t, 20))
         widths = [max(30, size(k) + 18) + size(v) + 34 for k, v, _ in keys]
         x = int(cx - (sum(widths) + 18 * (len(keys) - 1)) / 2)
@@ -349,19 +350,26 @@ class UI:
                     cx = x + (318 if d < 0 else 356)
                     self.poly([(cx + 7 * d, r.centery), (cx - 5 * d, r.centery - 9), (cx - 5 * d, r.centery + 9)], ink)
 
-        self.card(660, 300, 0, [("Move", ["WASD"], ["right button"]), ("Aim", ["mouse"], []),
+        two = self.cursor == 1
+        pad = len(self.pads) > 1 if two else self.pads and self.pad_used     # does a controller drive player 1?
+        self.card(660, 300, 0, [("Move", ["left stick"], []), ("Aim", ["right stick"], []),
+                                ("Fire", ["RT"], []), ("Seed bomb", ["LT"], [])] if pad else
+                               [("Move", ["WASD"], ["right button"]), ("Aim", ["mouse"], []),
                                 ("Fire", ["left button"], ["Space"]), ("Seed bomb", ["middle button"], ["E"])])
         self.card(660, 488, 1, [("Move", ["arrows"], ["left stick"]), ("Turret", [",", "."], ["right stick"]),
-                                ("Fire", ["Enter"], ["RB"]), ("Seed bomb", ["right Shift"], ["LB"])])
+                                ("Fire", ["Enter"], ["RT"]), ("Seed bomb", ["right Shift"], ["LT"])])
         # high score and shortcut keys
         self.slab(800, 40, 300, 84, STEEL, GOLD, 225)
         self.text("HIGH SCORE", 18, 846, 60, GOLD, "left")
         self.text(f"{self.save['best']:06}", 50, 840, 94, CREAM, "left", "title")
         self.text("TOP LEVEL", 18, 1000, 60, GOLD, "left")
         self.text(f"{self.save['unlocked']:02}", 50, 996, 94, CREAM, "left", "title")
-        self.footer(("arrows", "select"), ("Enter", "start"), ("T", "aim line"),
-                    ("M", "sound on" if self.audio.on else "sound off"),
-                    ("Z", "music on" if self.audio.music_on else "music off"), ("F", "full screen"), ("P", "pause"))
+        pad = self.pad_used
+        self.footer(("D-pad" if pad else "arrows", "select"), ("A" if pad else "Enter", "start"),
+                    ("X" if pad else "T", "aim line"),
+                    ("LB" if pad else "M", "sound on" if self.audio.on else "sound off"),
+                    ("RB" if pad else "Z", "music on" if self.audio.music_on else "music off"),
+                    ("View" if pad else "F", "full screen"), ("Menu" if pad else "P", "pause"))
 
     def footer(self, *keys):
         """Shortcut keys at the bottom of the screen."""
@@ -431,6 +439,8 @@ class UI:
             self.crosshair(PLAYER[0])
 
     def crosshair(self, col):
+        if self.pad_aim is not None:    # a controller aims, not the mouse
+            return
         x, y = self.mouse()
         self.disc(x, y, 13, INK, 5)
         self.disc(x, y, 12, col, 2)
